@@ -235,7 +235,7 @@ async function enterRestaurant(){
  }
  try{
   const [{mountKitchen,restoreKitchen},remoteSave]=await Promise.all([
-   import('./kitchen.js?v=3978de2f1c11'),
+   import('./kitchen.js?v=cb7eff485e4b'),
    remote?database(path,{headers:{'X-Firebase-ETag':'true'}}).catch(()=>null):Promise.resolve(null)
   ])
   if(remote&&(!remoteSave||remoteSave.value&&!remoteSave.tag))remote=false

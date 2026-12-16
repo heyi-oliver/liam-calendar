@@ -556,13 +556,60 @@ body{font-size:16px}
 @media(min-width:881px) and (max-height:850px){
  .kg-app .kg-container{padding-top:13px;padding-bottom:12px}
  .kg-app .kg-top{margin-bottom:13px}
- .kg-app .kg-stage{width:min(100%,max(394px,calc((100svh - 338px) * 224 / var(--kg-h))))}
+ .kg-app .kg-stage{width:min(100%,max(294px,calc((100svh - 319px) * 224 / var(--kg-h))))}
  .kg-app .kg-score{height:47px}
  .kg-app .kg-console{padding-top:9px}
 }
 @media(min-width:881px){.kg-app .kg-game{align-self:start}}
 .kg-app .kg-method kbd{font-size:12px;line-height:1.5}
 .kg-app .kg-savelabel{max-width:315px}
+
+.kg-app .kg-tabs:has(>button:nth-child(3)){grid-template-columns:.95fr 1.25fr .72fr}
+.kg-app .kg-tabs button{font-size:13px;line-height:1.3;white-space:nowrap}
+.kg-app .kg-tabs button:disabled{cursor:default;opacity:.5}
+.kg-team{padding:14px 3px 2px}
+.kg-team>b{display:block;margin-bottom:7px;font-size:14px}
+.kg-app .kg-team p{font-size:12.5px;color:#456277;line-height:1.65;margin:8px 0 11px}
+.kg-member{display:grid;grid-template-columns:1fr auto;font-size:13px;align-items:center;margin-bottom:10px;gap:4px 8px}
+.kg-member small{color:#426273;font-size:12px;font-weight:600}
+.kg-member i{height:5px;border-radius:4px;background:#dfebef;overflow:hidden;grid-column:1/-1}
+.kg-member em{background:#209a80;display:block;height:100%}
+.kg-app .kg-staff>span{gap:3px;font-size:12px;white-space:nowrap}
+.kg-app .kg-staff small{font-size:10.5px}
+.kg-app .kg-marker.kg-port{padding:3px 9px 5px;overflow:hidden;box-shadow:none;font-size:clamp(11px,1.05vw,14px);border-radius:7px;letter-spacing:.01em}
+.kg-marker.kg-port:after{content:'';position:absolute;height:3px;left:0;bottom:0;width:var(--ferry-time);background:#ffd65d}
+.kg-marker.kg-port.match{background:#fff2a3;color:#3e431a}
+.kg-marker.kg-port.hurry:after{background:#ff775e}
+@media(max-width:880px),(max-height:680px){.kg-app .kg-marker.kg-port{padding:1px 7px 4px;font-size:11px}.kg-app .kg-marker.kg-port:after{height:2px}}
+@media(max-width:355px),(max-height:535px){.kg-app .kg-marker.kg-port{font-size:10px;padding:0 6px 3px;border-width:1px}.kg-app .kg-tabs button{font-size:12px}}
+
+@media(min-width:881px) and (min-height:536px) and (max-height:670px){
+ .kg-app .kg-container{padding-top:6px}
+ .kg-app .kg-top{margin-bottom:7px}
+ .kg-app .kg-stage{width:min(100%,max(244px,calc((100svh - 245px) * 224 / var(--kg-h))))}
+ .kg-app .kg-score{height:38px}
+ .kg-app .kg-hint{min-height:55px;padding:8px 0 5px}
+ .kg-app .kg-console{padding:6px 8px 2px}
+ .kg-app .kg-joystick,.kg-app .kg-special{width:60px;height:60px}
+ .kg-app .kg-special{gap:1px;font-size:11px}
+ .kg-app .kg-method{display:flex;gap:12px;align-items:center;justify-content:center}
+ .kg-app .kg-method .kg-pointer{display:none}
+ .kg-app .kg-marker{font-size:10px;padding:1px 4px}
+}
+.kg-app .kg-stage{container-type:inline-size}
+@container (max-width: 365px){
+ .kg-app .kg-marker.kg-station{font-size:10px;padding:1.5px 4px}
+ .kg-app .kg-marker.kg-table-tag{font-size:11px;padding:2px 4px}
+ .kg-app .kg-marker.kg-port{font-size:10px;padding:0 7px 3px}
+}
+@container (max-width: 287px){
+ .kg-app .kg-marker.kg-station{font-size:9px;padding:1px 2px;box-shadow:none}
+ .kg-app .kg-marker.kg-table-tag{font-size:10px;box-shadow:none}
+ .kg-app .kg-marker.kg-port{font-size:9px;padding:0 6px 2px}
+}
+
+.kg-app .kg-kmenu{font-size:12px;font-weight:650;color:#3c6277;text-align:center;padding:12px 2px 0}
+@media(pointer:coarse),(max-width:550px){.kg-app .kg-kmenu{display:none}}
 
 /* Shared postcard, release stamp and shop components */
 .pixel{image-rendering:pixelated;object-fit:contain;flex:none;vertical-align:middle}

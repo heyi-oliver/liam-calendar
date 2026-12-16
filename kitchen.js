@@ -18,10 +18,12 @@ const KitchenWorld=(()=>{
  }
  const taskNames={ask:'接单',wait:'上菜',pay:'收钱',dirty:'擦桌',sweep:'扫地',walk:'入座',exit:'离席',eat:'用餐'}
  const places={basil:[42,dock],wok:[112,dock],egg:[182,dock],pass:[145,dock]}
- const staffHome={cleaner:[22,82],waiter:[202,82],chef:[146,67]}
+ const ferryTime=45
+ const staffHome={cleaner:[22,82],waiter:[202,82],chef:[161,62]}
  const seat=i=>[i%2?169:55,111+Math.floor(i/2)*spacing]
  const side=i=>i%2?1:-1
  const spot=i=>[seat(i)[0]-side(i)*23,seat(i)[1]+2]
+ const sweepTag=i=>[seat(i)[0]-side(i)*35,seat(i)[1]+7]
  const dirt=i=>[seat(i)[0]-side(i)*20,seat(i)[1]+23]
  const distance=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1])
  const height=g=>hi+spacing*g.lv.floor
@@ -31,11 +33,19 @@ const KitchenWorld=(()=>{
  const cookTime=g=>[4.6,3.4,2.5][g.lv.wok]
  const margin=g=>[0,5,11][g.lv.machine]
  const table=(i,s,n)=>({i,s,n,t:0,dish:dishAt(n),quality:0,tip:0})
- const person=(role,pos)=>({role,p:[...pos],f:1,walking:false,job:null,hand:null,wait:0})
+ const person=(role,pos)=>({role,p:[...pos],f:1,walking:false,job:null,hand:null,wait:0,done:0,block:''})
+ const rank=a=>a.done>=30?2:a.done>=10?1:0
+ const proficiency=a=>[1,1.15,1.3][rank(a)]
+ const rankName=a=>['新手','熟手','老手'][rank(a)]
+ const ferrySpot=g=>[112,height(g)-19]
+ const shipDish=g=>g.ferry.left>0?[[1,0,1],[0,1,0],[1,1,0],[0,0,1]][(g.ferry.number-1)%4]?.[g.ferry.sent]??-1:-1
+ const forShip=(g,d)=>g.reserve&&shipDish(g)===d
+ const firstBoat=()=>({number:0,left:0,gap:6,sent:0,total:0,best:0,full:0})
  const newShop=()=>({
   version:8,clock:0,started:false,coins:18,earned:0,paid:0,orders:0,perfect:0,cleaned:0,chain:0,best:0,
   serial:2,lv:Object.fromEntries(Object.keys(upgrades).map(k=>[k,0])),
   tables:[table(0,'wait',0),table(1,'walk',1)],
+  ferry:firstBoat(),reserve:false,warm:[null,null],
   hero:person('hero',[112,112]),crew:[],pan:null,pass:null,dash:0,cool:0,history:[],work:null
  })
  function buy(g,key){
@@ -46,6 +56,18 @@ const KitchenWorld=(()=>{
   if(key==='floor')for(let j=0;j<2;j++){
    const b=table(g.tables.length,'walk',g.serial++)
    b.t=-j*1.35;g.tables.push(b)
+  }
+  if(key==='floor'){
+   // The former edge of the dining room becomes a row of seats.
+   // Move anyone in a new footprint exactly to its nearest aisle.
+   for(const a of [g.hero,...g.crew]){
+    freeActor(g,a.p)
+    if(a.job?.path?.length){
+     const to=a.job.path.at(-1)
+     a.job.path=path(g,a.p,to)
+    }
+   }
+   g.work=null
   }
   if(staffHome[key])g.crew.push(person(key,staffHome[key]))
   return true
@@ -58,6 +80,13 @@ const KitchenWorld=(()=>{
  }
  const inside=(p,b)=>p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]
  const free=(g,p)=>p[0]>=13&&p[0]<=211&&p[1]>=62&&p[1]<=height(g)-17&&!rectangles(g).some(r=>inside(p,r))
+ function freeActor(g,p){
+  for(const b of rectangles(g))if(inside(p,b)){
+   const [x,y]=p
+   const where=[[x,b[1]],[x,b[3]],[b[0],y],[b[2],y]].filter(q=>free(g,q)).sort((a,b)=>distance(a,p)-distance(b,p))[0]
+   if(where){p[0]=where[0];p[1]=where[1]}
+  }
+ }
  // Segment / open rectangle intersection. Permit grazing the counter or a chair.
  function clear(a,b,rects){
   for(const r of rects){
@@ -97,13 +126,14 @@ const KitchenWorld=(()=>{
   return route
  }
  function target(g,x,y){
+  if(g.ferry.left>0&&Math.abs(x-112)<37&&y>=height(g)-24)return ferrySpot(g)
   if(y<62){
    const options=Object.values(places).filter(q=>q!==places.pass||g.pass||g.lv.chef)
    return [...options.sort((a,b)=>Math.abs(a[0]-x)-Math.abs(b[0]-x))[0]]
   }
   for(const b of g.tables){
    const [u,v]=seat(b.i)
-   if(b.s==='sweep'&&distance([x,y],dirt(b.i))<13)return dirt(b.i)
+   if(b.s==='sweep'&&(distance([x,y],dirt(b.i))<13||distance([x,y],sweepTag(b.i))<13))return dirt(b.i)
    if(Math.abs(u-x)<=24&&y>v-36&&y<v+11)return spot(b.i)
   }
   const p=[clamp(x,13,211),clamp(y,62,height(g)-17)]
@@ -138,6 +168,36 @@ const KitchenWorld=(()=>{
  const meal=(dish,quality=0)=>({dish,raw:false,quality})
  function change(b,s){b.s=s;b.t=0}
  function notify(e,p,msg,kind='ok'){e.push({p:[...p],msg,kind})}
+ function nextBoat(g,e,full=false){
+  const f=g.ferry
+  f.left=0;f.gap=full?28:32
+  if(!full&&f.sent)notify(e,ferrySpot(g),'送上船 '+f.sent+' 份','ok')
+ }
+ function sailing(g,dt,e){
+  if(g.orders<2)return
+  const f=g.ferry
+  if(f.left){
+   f.left=Math.max(0,f.left-dt)
+   if(!f.left)nextBoat(g,e)
+  }else if((f.gap-=dt)<=0){
+   f.number++;f.left=ferryTime;f.sent=0;f.gap=0
+   notify(e,ferrySpot(g),'船靠岸了 · 可送便当','order')
+  }
+ }
+ function deliver(g,e){
+  const f=g.ferry,h=g.hero.hand
+  if(!f.left||!h||h.raw||h.dish!==shipDish(g))return
+  f.sent++;f.total++;f.best=Math.max(f.best,f.sent)
+  const full=f.sent===3
+  const extra=8+h.quality+(full?12:0)
+  const total=dishes[h.dish].price+extra+margin(g)
+  g.orders++;g.coins+=total;g.earned+=total
+  g.history.unshift({n:0,d:h.dish,total,extra})
+  g.history.length=Math.min(g.history.length,9)
+  g.hero.hand=null
+  if(full){f.full++;nextBoat(g,e,true)}
+  notify(e,ferrySpot(g),(full?'满船！':'便当 '+f.sent+'/3 ')+'+'+total,full?'perfect':'coin')
+ }
  function sell(g,b,e){
   const total=dishes[b.dish].price+b.tip+b.quality+margin(g)
   g.orders++;g.coins+=total;g.earned+=total
@@ -168,13 +228,15 @@ const KitchenWorld=(()=>{
  }
  function focus(g){
   const a=g.hero,h=a.hand,opts=[]
+  if(h&&!h.raw&&shipDish(g)===h.dish&&distance(a.p,ferrySpot(g))<=16)
+   return {name:'递便当',id:'ferry',duration:.22,p:ferrySpot(g)}
   if(inFront(a,places.wok)){
    if(!g.pan&&h?.raw)return {name:'下锅',id:'fire',duration:.18,p:places.wok}
    if(!h&&ready(g))return {name:'端饭',id:'pickup',duration:.18,p:places.wok}
   }
-  if(g.pass&&!h&&inFront(a,places.pass))return {name:'取餐',id:'pass',duration:.22,p:places.pass}
+  if(g.pass&&!h&&a.block!=='pass'&&inFront(a,places.pass))return {name:'取餐',id:'pass',duration:.22,p:places.pass}
   for(const [d,q] of [places.basil,places.egg].entries()){
-   if(inFront(a,q)&&(!h||h.raw&&h.dish!==d)&&a.wait<=0)return {name:'取'+dishes[d].short+'料',id:'pick'+d,d,duration:.2,p:q}
+   if(inFront(a,q)&&a.block!=='pick'+d&&(!h||h.raw&&h.dish!==d)&&a.wait<=0)return {name:'取'+dishes[d].short+'料',id:'pick'+d,d,duration:.2,p:q}
   }
   for(const b of g.tables){
    const p=seat(b.i),gap=b.s==='sweep'?distance(a.p,dirt(b.i)):range(a.p,p,16,8)
@@ -187,7 +249,8 @@ const KitchenWorld=(()=>{
  }
  function operate(g,job,e){
   const a=g.hero
-  if(job.id==='fire'){
+  if(job.id==='ferry'){deliver(g,e)}
+  else if(job.id==='fire'){
    g.pan={dish:a.hand.dish,t:0,length:cookTime(g),tried:false,quality:0}
    a.hand=null;notify(e,places.wok,'滋啦！','pan')
   }else if(job.id==='pickup'){
@@ -199,16 +262,36 @@ const KitchenWorld=(()=>{
   }else handle(g,g.tables[job.i],a,e)
  }
  function special(g,input,e){
-  if(tossing(g)){
+  if(tossing(g)&&!input.dx&&!input.dy&&!input.path.length){
    const pan=g.pan;pan.tried=true
    if(sweet(g)){
     pan.quality=7;pan.t=pan.length;g.perfect++
     notify(e,places.wok,'锅气正好 +7','perfect')
-   }else notify(e,places.wok,'先煨一会','pan')
+   }else notify(e,places.wok,pan.t/pan.length<.52?'早了一点':'慢了一点','pan')
   }else if(g.cool<=0&&(input.dx||input.dy||input.path.length)){
    g.dash=.15;g.cool=g.lv.shoes?1:2
    notify(e,g.hero.p,'','dash')
   }
+ }
+ // One warm portion of each recipe can wait behind the pass. The cook
+ // must never be blocked by a plate whose guest has already been served.
+ function keepMeal(g,h){
+  if(h&&!h.raw&&(!g.warm[h.dish]||g.warm[h.dish].quality<h.quality))g.warm[h.dish]=h
+ }
+ function replenish(g){
+  if(!g.started)return
+  const preferred=g.reserve?shipDish(g):-1
+  const atDock=preferred>=0&&g.hero.hand?.dish!==preferred&&g.pan?.dish!==preferred
+  const waiting=g.tables.filter(b=>b.s==='wait').sort((a,b)=>b.t-a.t)
+  const want=atDock?preferred:waiting[0]?.dish
+  if(want==null)return
+  if(g.pass&&(g.lv.chef||g.warm[want])&&g.pass.dish!==want&&(!needs(g,g.pass.dish)||atDock)){
+   keepMeal(g,g.pass);g.pass=null
+  }
+  if(!g.pass&&g.warm[want]){g.pass=g.warm[want];g.warm[want]=null}
+ }
+ function priorityPortion(g,d){
+  return forShip(g,d)&&g.hero.hand?.dish!==d
  }
  // The kitchen has a second burner when the cook joins. Staff reserve only
  // their own errand. At arrival they re-check the world, since the player
@@ -222,21 +305,25 @@ const KitchenWorld=(()=>{
    if(b)return {task:b.s,i:b.i,at:b.s==='sweep'?dirt(b.i):spot(b.i),duration:b.s==='dirty'?.95:.8}
   }
   if(a.role==='chef'&&!g.pass){
+   const dockDish=shipDish(g)
+   if(g.reserve&&dockDish>=0&&g.hero.hand?.dish!==dockDish&&g.pan?.dish!==dockDish)
+    return {task:'cook',dish:dockDish,at:staffHome.chef,duration:cookTime(g)+.9}
    const want=[...oldest('wait')]
    for(const h of [g.hero.hand,g.pan,g.crew.find(c=>c.role==='waiter')?.hand]){
-    if(h){const i=want.findIndex(b=>b.dish===h.dish);if(i>=0)want.splice(i,1)}
+    if(h){const i=want.findIndex(b=>b.dish===h.dish&&b.t<14);if(i>=0)want.splice(i,1)}
    }
-   if(want.length)return {task:'cook',dish:want[0].dish,at:places.pass,duration:cookTime(g)+.9}
+   if(want.length)return {task:'cook',dish:want[0].dish,at:staffHome.chef,duration:cookTime(g)+.9}
   }
   if(a.role==='waiter'){
    if(a.hand){
     const b=need(a.hand.dish)
     if(b)return {task:'wait',i:b.i,at:spot(b.i),duration:.31}
-    if(!g.pass){g.pass=a.hand;a.hand=null}
-    else a.hand=null
+    if(!g.pass)g.pass=a.hand
+    else keepMeal(g,a.hand)
+    a.hand=null
    }
-   if(g.pass&&need(g.pass.dish))return {task:'take',at:places.pass,duration:.26}
-   if(ready(g)&&need(g.pan.dish)&&!inFront(g.hero,places.wok))return {task:'pan',at:places.wok,duration:.24}
+   if(g.pass&&need(g.pass.dish)&&!priorityPortion(g,g.pass.dish))return {task:'take',at:places.pass,duration:.26}
+   if(ready(g)&&need(g.pan.dish)&&!priorityPortion(g,g.pan.dish)&&!inFront(g.hero,places.wok))return {task:'pan',at:places.wok,duration:.24}
    const b=oldest('pay')[0]||oldest('ask')[0]
    if(b)return {task:b.s,i:b.i,at:spot(b.i),duration:.36}
   }
@@ -254,27 +341,37 @@ const KitchenWorld=(()=>{
   }
   if(!a.job)return
   const j=a.job
-  if(j.path.length){follow(a,j.path,dt*(a.role==='waiter'?68:59));return}
-  a.f=j.i!=null?side(j.i):1
-  if((j.t+=dt)<j.duration)return
-  const b=g.tables[j.i]
-  if(b&&b.s===j.task)handle(g,b,a,e)
-  if(j.task==='take'&&g.pass){a.hand=g.pass;g.pass=null}
-  if(j.task==='pan'&&ready(g)&&!inFront(g.hero,places.wok)){a.hand=meal(g.pan.dish,g.pan.quality);g.pan=null}
-  if(j.task==='cook'&&!g.pass&&needs(g,j.dish))g.pass=meal(j.dish)
+  const adjusted=dt*proficiency(a)
+  if(j.path.length){follow(a,j.path,adjusted*(a.role==='waiter'?68:59));return}
+  a.f=j.i!=null?side(j.i):a.role==='chef'?-1:1
+  if((j.t+=adjusted)<j.duration)return
+  const b=g.tables[j.i],previous=rank(a)
+  if(b&&b.s===j.task){
+   handle(g,b,a,e)
+   if(b.s!==j.task)a.done++
+  }
+  if(j.task==='take'&&g.pass&&needs(g,g.pass.dish)&&!priorityPortion(g,g.pass.dish)){a.hand=g.pass;g.pass=null}
+  if(j.task==='pan'&&ready(g)&&needs(g,g.pan.dish)&&!priorityPortion(g,g.pan.dish)&&!inFront(g.hero,places.wok)){a.hand=meal(g.pan.dish,g.pan.quality);g.pan=null}
+  if(j.task==='cook'&&!g.pass&&(needs(g,j.dish)||forShip(g,j.dish))){g.pass=meal(j.dish);a.done++}
+  if(rank(a)>previous)notify(e,a.p,upgrades[a.role].name+' · '+rankName(a),'perfect')
   a.job=null
  }
  function tick(g,input,dt){
   const e=[]
   if(!g.started&&(input.dx||input.dy||input.path.length))g.started=true
-  if(!g.started)return e
-  g.clock+=dt
+  if(!g.started){input.fire=false;input.drop=false;return e}
+  g.clock+=dt;sailing(g,dt,e)
   const a=g.hero
   if(input.fire){special(g,input,e);input.fire=false}
   if(input.drop&&a.hand){
-   if(!a.hand.raw&&!g.pass){g.pass=a.hand;notify(e,places.pass,'放在出餐台')}
-   else notify(e,a.p,'已放回')
-   a.hand=null;a.wait=.9;g.work=null
+   if(a.hand.raw){
+    a.block='pick'+a.hand.dish;notify(e,a.p,'食材已放回')
+   }else{
+    if(!g.pass){g.pass=a.hand;notify(e,places.pass,'放在出餐台')}
+    else {keepMeal(g,a.hand);notify(e,a.p,'放进保温柜')}
+    a.block='pass'
+   }
+   a.hand=null;a.wait=.22;g.work=null
   }
   input.drop=false
   g.cool=Math.max(0,g.cool-dt);a.wait=Math.max(0,a.wait-dt)
@@ -283,6 +380,7 @@ const KitchenWorld=(()=>{
   if(input.dx||input.dy){
    input.path.length=0;steer(g,a,input.dx/norm,input.dy/norm,dt*speed)
   }else follow(a,input.path,dt*speed)
+  if(a.block&&!inFront(a,a.block==='pass'?places.pass:a.block==='pick0'?places.basil:places.egg))a.block=''
   if(g.pan&&!ready(g)){
    g.pan.t+=dt
    if(ready(g))notify(e,places.wok,'饭好了','pan')
@@ -301,6 +399,7 @@ const KitchenWorld=(()=>{
    g.work.t+=dt
    if(g.work.t>=job.duration){operate(g,job,e);g.work=null}
   }
+  replenish(g)
   for(const member of g.crew)staff(g,member,dt,e)
   return e
  }
@@ -325,6 +424,18 @@ const KitchenWorld=(()=>{
    check(g.coins===18+g.earned-g.paid&&g.paid===due)
    g.started=!!s.started;g.clock=seconds(s.clock)
    g.cool=clamp(seconds(s.cool),0,2);g.pass=portion(s.pass)
+   if(g.pass)check(!g.pass.raw)
+   if(s.ferry){
+    const f=s.ferry
+    g.ferry={number:int(f.number),sent:int(f.sent,3),left:seconds(f.left),gap:seconds(f.gap),total:int(f.total),best:int(f.best,3),full:int(f.full)}
+    check(f.left>=0&&f.left<=ferryTime&&f.gap>=0&&f.gap<=32&&(!f.left||f.number>0&&f.sent<3&&g.orders>=2))
+    check(f.total<=g.orders&&f.sent<=f.best&&f.full*3<=f.total&&f.best<=f.total)
+   }
+   g.reserve=s.reserve===true
+   if(s.warm)g.warm=[0,1].map(d=>{
+    const h=portion(s.warm[d]);if(h)check(h.dish===d&&!h.raw)
+    return h
+   })
    check(s.tables.length===2+g.lv.floor*2)
    g.tables=s.tables.map((b,i)=>{
     check(Object.hasOwn(taskNames,b.s))
@@ -332,7 +443,8 @@ const KitchenWorld=(()=>{
    })
    const actor=(a,role)=>{
     const p=[seconds(a.p[0]),seconds(a.p[1])]
-    check(free(g,p));return {...person(role,p),f:[-1,0,1,2].includes(a.f)?a.f:1,hand:portion(a.hand)}
+    freeActor(g,p)
+    check(free(g,p));return {...person(role,p),f:[-1,0,1,2].includes(a.f)?a.f:1,hand:portion(a.hand),done:int(a.done??0),block:['pass','pick0','pick1'].includes(a.block)?a.block:''}
    }
    g.hero=actor(s.hero,'hero')
    for(const role of Object.keys(staffHome))if(g.lv[role])g.crew.push(actor(s.crew.find(a=>a.role===role),role))
@@ -340,11 +452,11 @@ const KitchenWorld=(()=>{
     check([4.6,3.4,2.5].includes(s.pan.length))
     g.pan={t:seconds(s.pan.t),dish:int(s.pan.dish,1),length:s.pan.length,tried:!!s.pan.tried,quality:int(s.pan.quality,7)}
    }
-   g.history=s.history.slice(0,9).map(v=>({n:int(v.n,6),d:int(v.d,1),total:int(v.total,64),extra:int(v.extra,18)}))
+   g.history=s.history.slice(0,9).map(v=>({n:int(v.n,6),d:int(v.d,1),total:int(v.total,64),extra:int(v.extra,27)}))
    return g
   }catch{return null}
  }
- return {W,mid,hi,dock,spacing,dishes,upgrades,places,taskNames,seat,side,spot,dirt,distance,height,cookTime,margin,free,path,target,ready,tossing,sweet,focus,mids:staffHome,controls,tick,newShop,buy,price,title,restore}
+ return {W,mid,hi,dock,spacing,ferryTime,ferrySpot,shipDish,rank,rankName,proficiency,dishes,upgrades,places,taskNames,seat,side,spot,dirt,sweepTag,distance,height,cookTime,margin,free,path,target,ready,tossing,sweet,focus,mids:staffHome,controls,tick,newShop,buy,price,title,restore}
 })()
 if(typeof module!=='undefined'&&module.exports)module.exports=KitchenWorld
 
@@ -409,6 +521,8 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
   const skin=sit&&motion==='eat'?1:0
   if(facing===0){
    stamp(x-6,head,['...kkkkkk...','..kHHhhhhk..','.kHhhhhhhhk.','kHhhhhhhhhhk','khhhhhhhhhhk','khhhhhhhhhhk','khhhhhhhhhhk','kahhhhhhhhak','.kkhhhhhhkk.','..kkhhhhkk..','....kkkk....'],p)
+  }else if(facing===2){
+   stamp(x-6,head,['...kkkkkk...','..kHHhhhhk..','.kHhhhhhhhk.','khhHHhhhhhhk','khssksshsshk','khsssssssssk','kssskssskssk','kaskksskkask','.kpsssssspk.','..kssssssk..','...kkaakk...','.....kk.....'],p)
   }else{
    stamp(x-6,head+skin,['...kkkkkk...','..kHHhhhhk..','.kHhhhhhhhk.','kHhhhhhkhhhk','khhhkhsskshk','khhssssssssk','khsssksssskk','kasksksssskk','.kkpssssssak','..kassssssak','...kkkaakkk.','......kk....'],p,facing<0)
   }
@@ -418,15 +532,22 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
    const c=role==='hero'?red:i%4===2?blue:gold
    bevel(x-6,head-1,12,5,c,'#863f3d','#ffbb62');r(x+(facing<0?-9:-4),head+3,13,2,K);r(x+(facing<0?-8:-3),head+3,11,1,c);r(x-2,head+1,2,2,F)
   }else if(k===1||k===4){bevel(x-8,head,6,5,hair);r(x-7,head+4,6,1,'#eb5972')}
+  if(moving&&facing!==0){
+   const v=facing===2?1:facing
+   for(const s of [-1,1]){
+    const hand=x+s*5+v*step,py=head+14+s*step
+    r(hand-1,py-1,4,4,K);r(hand,py,2,2,p.s)
+   }
+  }
   if(motion==='serve'){plate(x+5*facing,head+13)}
   if(motion==='eat'||motion==='wipe'){let u=x+10*facing+q(tx*2);r(u-3,head+13,5,3,K);r(u-2,head+13,4,2,motion==='wipe'?'#93dfd1':'#ffbf90')}
   if(motion==='sweep'){const u=x+7*facing;line(u,head+8,u+tx*4,head+21,K);r(u+tx*4-3,head+19,7,4,'#a75c3a');r(u+tx*4-3,head+20,7,2,gold)}
   if(motion==='cook'){
-   const lift=q(tx*3)
-   line(x+3,head+14,x+10,head+11+lift,K)
-   r(x+5,head+12+lift,4,3,'#ffb370')
-   line(x+8,head+12+lift,x+13,head+6+lift,'#5a3e48')
-   r(x+12,head+5+lift,3,2,'#aaa9a2')
+   const lift=q(tx*3),dir=role==='chef'?-1:1
+   line(x+3*dir,head+14,x+10*dir,head+11+lift,K)
+   r(x+(dir<0?-8:5),head+12+lift,4,3,'#ffb370')
+   line(x+8*dir,head+12+lift,x+13*dir,head+6+lift,'#5a3e48')
+   r(x+13*dir-1,head+5+lift,3,2,'#aaa9a2')
   }
   if(motion==='pay'){bevel(x+7*facing-2,head+9,6,5,gold,red,'#ffea88')}
  }
@@ -563,6 +684,35 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
    for(let j=0;j<5;j++)dot(a+j,b+q((1-Math.abs(j-2)/2)*Math.cos(t*3+i)),K)
   }
  }
+ function boat(t){
+  const f=g.ferry
+  if(!f.left)return
+  const travel=Math.min(1,(G.ferryTime-f.left)/2),x=q(124+(1-travel)**2*94)
+  const y=q(21+Math.sin(t*2)*.7)
+  for(let k=0;k<2;k++){
+   r(x+12+k*5,y-k*2-10,3,2,'#fffdf4bb')
+   r(x+15+k*5,y-k*2-11,2,1,'#fffdf4bb')
+  }
+  r(x+5,y-10,4,4,K);r(x+5,y-10,4,2,'#db5531')
+  r(x-9,y-8,18,6,K);r(x-8,y-7,16,5,F)
+  r(x-10,y-8,20,1,'#f77640')
+  for(let j=0;j<4;j++)r(x-7+4*j,y-6,3,2,'#477d9c')
+  r(x-14,y-3,27,3,K);r(x-11,y,21,2,K)
+  r(x-12,y-2,24,2,F);r(x-10,y,19,1,'#fd7849')
+  for(let j=0;j<11;j++)r(x-13+j*3+Math.sin(t*3+j),y+2+j%2,2+(j%3),1,'#d4faf8')
+ }
+ // The takeaway guest stands beside the door, clear of the center aisle.
+ function passenger(layers){
+  const f=g.ferry
+  if(!f.left)return
+  const y=h-21+Math.max(0,1-(G.ferryTime-f.left))*28,x=129
+  layers.push([y,()=>{
+   actor(x,y,3+f.number+f.sent,y>h-21,-1)
+   bevel(x+4,y-8,7,9,'#477bb3','#345787','#fffab2')
+   r(x+5,y-7,5,2,'#f8c76f');r(x+3,y+1,2,2,K);r(x+9,y+1,2,2,K)
+   r(x-7,y-21,13,2,'#326ba1');r(x-5,y-24,9,3,F);r(x-4,y-25,7,2,F);dot(x,y-23,red)
+  }])
+ }
  function pan(t){
   const fire=g.pan&&!G.ready(g),m=fire?Math.sin(t*9):0
   if(fire)for(let j=0;j<7;j++)r(102+j*3,38+Math.sin(t*11+j),2,4,j%2?gold:red)
@@ -610,10 +760,11 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
   const cx=x+m*24,py=y+23
   const d1=h+16-py,d2=Math.abs(cx-112),len=d1+d2+19,z=(enter?f:1-f)*len
   const px=112+Math.max(0,Math.min(d2,z-d1))*m,yy=h+16-Math.min(z,d1)-Math.max(0,z-d1-d2)
-  layers.push([yy,()=>actor(px,yy,b.n+1,true,z<d1&&enter?0:(enter?m:-m))])
+  const cross=Math.abs(px-g.hero.p[0])<12&&Math.abs(yy-g.hero.p[1])<18
+  layers.push([cross?Math.min(yy,g.hero.p[1]-.1):yy,()=>actor(px,yy,b.n+1,true,z<d1&&enter?0:(enter?m:-m))])
  }
  function person(a,t){
-  const hero=a.role==='hero',[x,y]=a.p,f=a.f===2?1:a.f
+  const hero=a.role==='hero',[x,y]=a.p,f=a.f
   const action=a.walking?'':hero?g.work?.id?.replace(/[0-9]/g,'')||'':a.job?.task||''
   const m=hero&&G.tossing(g)?'cook':action==='dirty'?'wipe':action
   const i={hero:0,cleaner:2,waiter:1,chef:3}[a.role]
@@ -622,7 +773,10 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
     r(x+u,y+v,2,1,'#278eaa');dot(x+u,y+v-1,'#fffef7')}
    if(g.dash>0)for(let j=0;j<6;j++)r(x-12+(j*7)%23,y-j*2,3,1,F)
   }
-  actor(x,y,i,a.walking,f,a.role,m)
+  actor(x,y,i,a.walking,f===2&&m?1:f,a.role,m)
+  if(!hero&&G.rank(a))for(let k=0;k<G.rank(a);k++){
+   r(x+4-k*3,y-18,3,3,K);dot(x+5-k*3,y-17,'#ffe45e')
+  }
   if(a.hand){
    const tx=x+(f<0?-7:7),ty=y-9
    if(a.hand.raw)rawPile(tx,ty-1,a.hand.dish)
@@ -646,20 +800,27 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
   el.style.left=x/w*100+'%';el.style.top=y/h*100+'%';overlay.append(el)
   return el
  }
- let seen=''
+ let seen='',previousPerfect=g.perfect,flipAt=-4
  function tags(){
   const a=g.hero,hands=a.hand
-  const key=[h,g.pass?.dish,g.pan?.dish,!!G.ready(g),!!g.lv.chef,...g.tables.map(b=>[b.s,b.dish,b.s==='wait'&&b.t>22].join(':')),hands?.dish,hands?.raw,g.orders===0].join('/')
+  const key=[h,g.pass?.dish,g.pan?.dish,!!G.ready(g),!!g.lv.chef,...g.tables.map(b=>[b.s,b.dish,b.s==='wait'&&b.t>22].join(':')),hands?.dish,hands?.raw,g.orders===0,G.shipDish(g),Math.ceil(g.ferry.left),g.ferry.sent,g.reserve].join('/')
   if(seen===key)return
   seen=key;overlay.replaceChildren()
   for(const [x,txt,cls] of [[42,'打抛料','basil'],[112,G.ready(g)?'取饭':g.pan?'翻炒中':'炒锅','stove'],[182,'蛋炒料','egg']])label(x,21,txt,'kg-station '+cls)
-  if(g.pass)label(147,20,'取餐','kg-station ready')
+  if(g.pass)label(147,20,g.reserve&&G.shipDish(g)===g.pass.dish?'船餐':'取餐','kg-station ready')
+  if(g.ferry.left){
+   const d=G.shipDish(g),f=g.ferry
+   const can=hands&&!hands.raw&&hands.dish===d
+   const text='船餐 '+(f.sent+1)+'/3 · '+G.dishes[d].short+' '+Math.ceil(f.left)+'秒'
+   const tab=label(112,h-9,text,'kg-port'+(d?' egg':' basil')+(can?' match':'')+(f.left<9?' hurry':''))
+   tab.style.setProperty('--ferry-time',(100*f.left/G.ferryTime)+'%')
+  }
   for(const b of g.tables){
    const [x,y]=G.seat(b.i)
    if(['walk','exit','eat'].includes(b.s))continue
    const words=b.s==='wait'?G.dishes[b.dish].short:G.taskNames[b.s]
    if(b.s==='sweep'){
-    const p=G.dirt(b.i);label(p[0],p[1]-7,'扫地','kg-table-tag sweep')
+    const p=G.sweepTag(b.i);label(p[0],p[1],'扫地','kg-table-tag sweep')
    }else{
     const active=b.s==='wait'&&hands&&!hands.raw&&hands.dish===b.dish
     const className=b.s==='wait'?b.dish?'egg':'basil':b.s
@@ -678,12 +839,30 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
    cache=document.createElement('canvas');cache.width=w;cache.height=h
    const original=ctx;ctx=cache.getContext('2d');room();ctx=original
   }
-  ctx.drawImage(cache,0,0);scenery(t);pan(t)
+  if(g.perfect!==previousPerfect){
+   if(g.perfect===previousPerfect+1)flipAt=now
+   previousPerfect=g.perfect
+  }
+  ctx.drawImage(cache,0,0);scenery(t);boat(t);pan(t)
+  if(!reduced()&&now-flipAt<.48){
+   const v=(now-flipAt)/.48
+   for(let j=0;j<20;j++){
+    const x=104+(j*7)%15+Math.sin(v*Math.PI)*((j%3)-1)*6
+    const y=34-(14+((j*29)%15))*4*v*(1-v)
+    r(x,y,2,2,[gold,'#86ce34',red,'#ffea97',F][j%5])
+   }
+  }
   const layers=[]
+  passenger(layers)
   for(const b of g.tables){
    layers.push([G.seat(b.i)[1]+6,()=>table(b,t)]);visitor(b,layers)
   }
-  for(const a of [...g.crew,g.hero])layers.push([a.p[1],()=>person(a,t)])
+  for(const a of g.crew){
+   const crowd=Math.abs(a.p[0]-g.hero.p[0])<12&&Math.abs(a.p[1]-g.hero.p[1])<18
+   layers.push([crowd?Math.min(a.p[1],g.hero.p[1]-.1):a.p[1],()=>person(a,t)])
+  }
+  // Keep the red cap readable as people cross the aisle.
+  layers.push([g.hero.p[1]+.1,()=>person(g.hero,t)])
   if(input.path?.length){
    const pts=[g.hero.p,...input.path]
    for(let i=1;i<pts.length;i++){
@@ -699,7 +878,7 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
   layers.sort((a,b)=>a[0]-b[0]);for(const [,paint] of layers)paint()
   if(g.pan&&!G.ready(g)){
    const at=Math.min(1,g.pan.t/g.pan.length)
-   bevel(89,5,46,8,'#5b464e');r(91,7,42,4,'#ffe39d');r(113,7,14,4,g.pan.tried?'#af988a':'#52bd77')
+   bevel(89,5,46,8,'#5b464e');r(91,7,42,4,'#ffe39d');r(113,7,14,4,g.pan.tried?'#af988a':G.sweet(g)?'#69f773':'#48b971')
    r(90+41*at,5,3,8,K);r(91+41*at,6,1,6,F)
   }
   tags()
@@ -753,7 +932,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
      <div class="kg-method">
       <p class="kg-keyboard"><span>${join('W','A','S','D')}</span> 或方向键移动</p>
       <p class="kg-touch">左手拖摇杆，右手冲刺</p>
-      <p>${join('空格')} 冲刺 / 颠锅</p>
+      <p>${join('空格')} 冲刺 / 颠锅　${join('B')} 经营</p>
       <p class="kg-pointer">点地面行走 · 靠近停下干活</p>
      </div>
      <button class="kg-special" type="button" data-k="action"><span>${svg('dash')}</span><b>冲刺</b></button>
@@ -809,8 +988,22 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  function shopTemplate(){
   const parts=selected==='crew'?['cleaner','waiter','chef']:['floor','wok','machine','shoes']
   const tab=(id,txt)=>'<button data-k="tab" data-v="'+id+'" aria-pressed="'+(selected===id)+'">'+txt+'</button>'
-  return `<div class="kg-tabs">${tab('crew','雇伙计')}${tab('build','扩店和设备')}</div>
-   <div class="kg-catalog">${parts.map(id=>{
+  const tabs=`<div class="kg-tabs">${tab('crew','雇伙计')}${tab('build','扩店和设备')}${g.orders>=2||g.crew.length?tab('team','分工'):''}</div>`
+  if(selected==='team'){
+   const ready=!!(g.lv.waiter||g.lv.chef)
+   const mode=(on,name)=>'<button data-k="strategy" data-v="'+(on?'dock':'room')+'" aria-pressed="'+(g.reserve===on)+'" '+(ready?'':'disabled')+'>'+name+'</button>'
+   const explain=!ready?'雇了跑堂或二厨，就能调整分工。':g.reserve?'靠岸时，'+(g.lv.chef?'二厨先备船餐，':'')+(g.lv.waiter?'跑堂留一份给你送。':'你去出餐台取餐。')+'船一离港就恢复堂食。':(g.lv.chef?'二厨按桌做饭。':'')+(g.lv.waiter?'跑堂有菜就送。':'')+'船餐可以自己炒，也能从出餐台取。'
+   return tabs+`<div class="kg-team"><b>船靠岸时</b>
+    <div class="kg-tabs">${mode(false,'堂食优先')}${mode(true,'预留船餐')}</div>
+    <p>${explain}</p>
+    ${g.crew.length?g.crew.map(a=>{
+     const d=a.done,r=G.rank(a),name=G.upgrades[a.role].name
+     return '<div class="kg-member"><strong>'+name+'</strong><small>'+G.rankName(a)+' · '+(r===2?'效率 +30%':d+' / '+(r?30:10))+'</small><i><em style="width:'+Math.min(100,100*d/(r?30:10))+'%"></em></i></div>'
+    }).join(''):''}
+    <p>每位伙计做满 10 和 30 件活，走路和干活的速度会分别提高 15% 和 30%。</p>
+   </div>`
+  }
+  return tabs+`<div class="kg-catalog">${parts.map(id=>{
     const item=G.upgrades[id],cost=G.price(g,id),level=g.lv[id],last=cost==null
     const what=last?level===1?'已雇用':'已满级':icon('coin',17)+cost
     const status=last?item.info.at(-1):item.info[level]
@@ -820,7 +1013,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    }).join('')}</div>`
  }
  function shopUpdate(){
-  const key=selected+g.coins+'/'+Object.values(g.lv).join(',')
+  const key=selected+g.coins+'/'+Object.values(g.lv).join(',')+'/'+g.reserve+'/'+g.perfect+(selected==='team'?'/'+g.crew.map(a=>a.done):'')
   if(key===lastCost)return
   lastCost=key
   for(let root of host.querySelectorAll('.kg-shop'))root.innerHTML=shopTemplate()
@@ -832,6 +1025,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    [g.crew.length,1,'找个搭档','清洁员 35 枚，换锅 40 枚，先投哪一笔？'],
    [g.lv.floor,1,'再添一排座位','攒下 58 枚就能扩建到四桌。'],
    [g.perfect,3,'火候刚好','指针进入绿色时颠锅，每份多赚 7 枚。'],
+   [g.ferry.best,3,'送一班船的便当','可选挑战，45 秒送满三份。最后一份再奖 12 枚。'],
    [g.crew.length,3,'凑齐一个班','二厨、跑堂和清洁员都在就能自己营业。'],
    [g.lv.floor,2,'六桌小馆','扩到第三排，试试满座时怎么安排人手。'],
    [g.orders,50,'海湾名店','连续快速上菜三次可多拿 6 枚。']
@@ -839,16 +1033,20 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   const [n,v,title,tip]=goals.find(([n,v])=>n<v)||[g.best,Math.max(g.best,1),'海湾名店','试试看能连续快速送几份饭。']
   $('.kg-goal').innerHTML=`<header><b>${icon('note',21)}${title}</b><span>${n} / ${v}</span></header><p>${tip}</p><div><i style="width:${Math.round(100*Math.min(1,n/v))}%"></i></div>`
  }
+ function atPan(){return G.tossing(g)&&!input.dx&&!input.dy&&!input.path.length}
  function message(){
   const a=g.hero,p=g.pan,carry=a.hand,requests=g.tables.filter(b=>b.s==='wait'),first=requests.sort((a,b)=>b.t-a.t)[0]
   const waiting=g.tables.find(b=>b.s==='ask'),pay=g.tables.find(b=>b.s==='pay'),clean=g.tables.find(b=>['sweep','dirty'].includes(b.s))
+  const boat=G.shipDish(g),takeaway=boat>=0,forDock=carry&&!carry.raw&&boat===carry.dish
   const where=d=>d?'右侧蛋炒料':'左侧打抛料'
   if(!g.started)return ['红帽子是你，先去左边拿打抛料','走到绿色配料台前停一下，食材会拿在手里。','maker']
-  if(G.tossing(g))return [G.sweet(g)?'现在颠锅！多赚 7 枚':'等指针滑进绿色，再颠锅','按空格或右手圆键。也可以离开，锅会自己炒好。','dish']
+  if(atPan())return [G.sweet(g)?'现在颠锅！多赚 7 枚':'等指针滑进绿色，再颠锅','按空格或右手圆键。也可以离开，锅会自己炒好。','dish']
   if(carry){
    if(carry.raw)return [G.dishes[carry.dish].short+'料在手里',p?'锅正忙，先把手里的食材放下。':'去中间的炒锅前停一下。换配料可直接走到另一侧。','dish']
    const possible=requests.filter(b=>b.dish===carry.dish)
-   return [G.dishes[carry.dish].name+'出锅'+(carry.quality?' · 锅气 +7':''),possible.length?'端到 '+possible.map(b=>b.i+1).join('、')+' 号桌，站到桌边就能上菜。':'暂时没人点这份饭。可以先放到出餐台。','dish']
+   const tables=possible.map(b=>b.i+1).join('、')
+   const tip=forDock?(tables?'送到 '+tables+' 号桌，或跑到下方门口交给船客。':'走到下方门口交给船客，每份多赚 8 枚。'):tables?'端到 '+tables+' 号桌，站到桌边就能上菜。':'暂时没人点这份饭。可以先放到出餐台。'
+   return [G.dishes[carry.dish].name+'出锅'+(carry.quality?' · 锅气 +7':''),tip,'dish']
   }
   if(G.ready(g))return [G.dishes[p.dish].name+'好了','回到炒锅前取餐，端给点了这道菜的客人。','dish']
   if(g.orders>=2){
@@ -856,6 +1054,11 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    const kitchenQueue=[at('ask')&&at('ask')+' 桌等点单',at('pay')&&at('pay')+' 桌结账',at('dirty')&&at('dirty')+' 桌待擦',at('sweep')&&'地上有饭粒'].filter(Boolean)
    const dishes=requests.map(b=>(b.i+1)+' 桌 '+G.dishes[b.dish].name)
    const front=g.work?g.work.name+'中':p?G.dishes[p.dish].name+'在锅里':g.pass?'出餐台 · '+G.dishes[g.pass.dish].name:dishes.length?dishes.join('  /  '):'前厅 · '+g.tables.filter(b=>b.s==='eat').length+' 桌用餐中'
+   if(takeaway){
+    const where=g.pass?.dish===boat?'出餐台有船餐':G.dishes[boat].name+'送到下方门口'
+    const queue=kitchenQueue.length?' · '+kitchenQueue.join(' · '):''
+    return [front,'船餐可选 · '+where+queue,p||g.pass||first?'dish':'note']
+   }
    return [front,kitchenQueue.join(' · ')||(g.chain?'快速连送 '+g.chain+' 份，下一次奖励还差 '+(3-g.chain%3)+' 份。':'前厅清闲，适合准备下一锅。'),p||g.pass||first?'dish':pay?'coin':'maker']
   }
   if(pay)return [(pay.i+1)+' 号桌可以收钱了','走到桌边停一下。'+(g.pan?'锅里还有饭在炒。':'等客人离席后就能擦桌。'),'coin']
@@ -873,7 +1076,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    $('.kg-lead').textContent=title;$('.kg-status').textContent=copy;$('.kg-carry').innerHTML=icon(ico,28)
   }
   $('.kg-drop').hidden=!a.hand
-  const heat=G.tossing(g),ready=heat&&G.sweet(g),key=[g.orders,g.lv.floor,heat,ready,g.cool>0].join(',')
+  const heat=atPan(),ready=heat&&G.sweet(g),key=[g.orders,g.lv.floor,heat,ready,g.cool>0].join(',')
   if(key!==lastUI){
    $('.kg-sales').textContent=g.orders;$('.kg-size').textContent='Lv.'+(1+g.lv.floor)+' · '+g.tables.length+' 桌'
    const btn=$('.kg-special')
@@ -882,10 +1085,10 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    btn.querySelector('span').innerHTML=heat?icon('dish',25):svg('dash')
    $('.kg-rank').textContent=G.title(g);lastUI=key
   }
-  const crew=g.crew.map(a=>a.role+'-'+a.job?.task).join()+'-'+(g.work?.name||a.walking)+'-'+(a.hand?.dish??'-')
+  const crew=g.crew.map(a=>a.role+'-'+a.job?.task+'-'+G.rank(a)).join()+'-'+(g.work?.name||a.walking)+'-'+(a.hand?.dish??'-')
   if(lastBench!==crew){
    const label=a=>a.role==='hero'?g.work?.name|| (a.walking?'走动中':a.hand?a.hand.raw?'备料中':'端着餐盘':'看店'):G.taskNames[a.job?.task]||({cook:'炒饭',take:'取餐',pan:'端饭',back:'回岗'})[a.job?.task]||'待命'
-   $('.kg-staff').innerHTML=[a,...g.crew].map(x=>'<span>'+icon(x.role==='hero'?'maker':'person',19)+(x.role==='hero'?'你':G.upgrades[x.role].name)+' <small>'+label(x)+'</small></span>').join('')
+   $('.kg-staff').innerHTML=[a,...g.crew].map(x=>'<span>'+icon(x.role==='hero'?'maker':'person',19)+(x.role==='hero'?'你':G.upgrades[x.role].name+('★'.repeat(G.rank(x))))+' <small>'+label(x)+'</small></span>').join('')
    lastBench=crew
   }
   shopUpdate()
@@ -927,16 +1130,18 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
     <p>${icon('note',25)}<span><b>看桌号和菜名</b>第一桌已经点了打抛饭。以后靠近写着「接单」的桌子，听客人点什么。绿色拿左边，橙色拿右边。</span></p>
     <p>${icon('dish',25)}<span><b>炒饭、颠锅、上菜</b>拿到料后走近中间的大锅。你能去忙其他桌，也可以等指针到绿色时按一下空格或「颠锅」，多赚 7 枚。出锅后回来端饭，送去对应的桌子。拿错可按 Q 或「放下」。</span></p>
     <p>${icon('coin',25)}<span><b>把一桌招呼完</b>站到客人身边收钱。等客人出门，擦桌，再走到地上的饭粒旁打扫。接单后 22 秒内上菜有 5 枚小费，连续三桌再加 6 枚。</span></p>
-    <p>${icon('shop',25)}<span><b>把店做大</b>雇人后他们会自己跑堂、炒菜、清洁。扩店能增加座位，换锅缩短时间，配菜机增加每桌收入。切到后台会暂停。</span></p></div>`+primary('resume','回到店里')
+    <p>${icon('dish',25)}<span><b>想接船餐，就跑去门口</b>卖出两份后，渡轮会定期靠岸 45 秒。把下方标出的饭带到门口，每份多赚 8 枚，三份送齐再奖 12 枚。错过不扣钱。</span></p>
+    <p>${icon('shop',25)}<span><b>把店做大</b>雇人后他们会自己跑堂、炒菜、清洁。扩店能增加座位，换锅缩短时间，配菜机增加每桌收入。按 B 打开经营菜单，左右切页、上下挑选、回车确认。到「分工」调整堂食或船餐优先级，伙计做得越久越快。切到后台会暂停。</span></p></div>`+primary('resume','回到店里')
   }else if(type==='shop'){
    name='店里的钱袋'
-   body=`<div class="kg-purse">可用店款 <span>${icon('coin',23)}<b class="kg-coins">${g.coins}</b></span></div><div class="kg-shop">${shopTemplate()}</div>`+primary('resume','继续营业')
+   body=`<div class="kg-purse">可用店款 <span>${icon('coin',23)}<b class="kg-coins">${g.coins}</b></span></div><div class="kg-shop">${shopTemplate()}</div><p class="kg-kmenu">← → 切页　↑ ↓ 选择　回车确认　B 返回</p>`+primary('resume','继续营业')
   }else if(type==='history'){
    name='小店账本'
    body=`<div class="kg-ledger"><p>开店本金 <b>18</b></p><p>总收入 <b>+${g.earned}</b></p>
     <p>雇人和升级 <b>−${g.paid}</b></p><p>结余 <strong>${g.coins}</strong></p></div>
-    <p class="kg-details">上菜 ${g.orders} 份　·　完美颠锅 ${g.perfect} 次　·　最高连送 ${g.best}</p>
-    <h4>最近收款</h4><div class="kg-ledger">${g.history.length?g.history.map(v=>'<p>'+v.n+' 桌 · '+G.dishes[v.d].name+'<small>奖励 '+v.extra+'</small><b>+'+v.total+'</b></p>').join(''):'还没有收款。'}</div>`+primary('resume','继续营业')
+    <p class="kg-details">卖出 ${g.orders} 份　·　完美颠锅 ${g.perfect} 次　·　最高连送 ${g.best}</p>
+    ${g.orders>=2?'<p class="kg-details">其中船餐 '+g.ferry.total+' 份　·　送满 '+g.ferry.full+' 班　·　单班最佳 '+g.ferry.best+' / 3</p>':''}
+    <h4>最近收款</h4><div class="kg-ledger">${g.history.length?g.history.map(v=>'<p>'+(v.n?v.n+' 桌':'船餐')+' · '+G.dishes[v.d].name+'<small>奖励 '+v.extra+'</small><b>+'+v.total+'</b></p>').join(''):'还没有收款。'}</div>`+primary('resume','继续营业')
   }else if(type==='reset'){
    name='重新开店？';body='<p>本机这家小店会从第一桌开始。想留住目前的店铺，可以先导出进度。</p>'+primary('back','先保留原店')+'<button class="kg-danger" data-k="erase">确认重新开始</button>'
   }else if(type==='import'){
@@ -952,7 +1157,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  }
  let pending=null
  function replaceWorld(world){
-  g=world;lastBench=lastCost=lastUI=lastHint='';pending=null
+  g=world;selected='crew';lastBench=lastCost=lastUI=lastHint='';pending=null
   close();save(true);redraw()
  }
  const controller=new AbortController()
@@ -972,6 +1177,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  })
  function buy(id){
   if(G.buy(g,id)){
+   if(id==='floor')resetInput()
    chime('buy');save(true);redraw()
    if(dialog.open) $('.kg-modhead b').textContent=G.upgrades[id].name+' · 已就位'
    else toast(G.upgrades[id].name+' · 已就位')
@@ -997,7 +1203,10 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    case 'resume':close();break
    case 'back':open('pause');break
    case 'pause':case 'help':case 'shop':case 'history':case 'reset':open(k);break
-   case 'tab':selected=v;shopUpdate();break
+   case 'tab':selected=v;shopUpdate();if(dialog.open)$('.kg-modhead b').textContent='店里的钱袋';break
+   case 'strategy':
+    if(g.lv.chef||g.lv.waiter){g.reserve=v==='dock';shopUpdate();save(true);chime('ok')}
+    break
    case 'buy':buy(v);break
    case 'drop':input.drop=true;break
    case 'action':if(ev.detail===0)input.fire=true;break
@@ -1011,6 +1220,35 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   }
   if(!dialog.open&&['buy','action','drop','sound'].includes(k))canvas.focus({preventScroll:true})
  })
+ function choices(){
+  return [...dialog.querySelectorAll('[data-k=buy]:enabled,[data-k=strategy]:enabled')]
+ }
+ function pointChoice(i=0){
+  const rows=choices()
+  const next=rows[Math.min(Math.max(i,0),rows.length-1)]||dialog.querySelector('.kg-primary')
+  next?.focus({preventScroll:true})
+  next?.scrollIntoView({block:'nearest'})
+ }
+ function shopKeys(e){
+  if(currentModal!=='shop')return
+  const key=e.code
+  const tabs=Array.from(dialog.querySelectorAll('[data-k=tab]'))
+  const rows=choices(),cursor=rows.indexOf(document.activeElement)
+  const count=rows.length
+  const step=['ArrowLeft','KeyA','ArrowUp','KeyW'].includes(key)?-1:1
+  if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(key)){
+   const current=tabs.findIndex(b=>b.dataset.v===selected)
+   if(!e.repeat)tabs[(current+tabs.length+step)%tabs.length]?.click()
+   pointChoice()
+  }else if(['ArrowUp','ArrowDown','KeyW','KeyS'].includes(key)){
+   pointChoice(cursor===-1||!count?0:(cursor+step+count)%count)
+  }else if(['Space','Enter','NumpadEnter'].includes(key)&&cursor>=0){
+   if(!e.repeat){rows[cursor].click();pointChoice(cursor)}
+  }else if(key==='KeyB'){
+   if(!e.repeat)close()
+  }else return
+  e.preventDefault();e.stopImmediatePropagation()
+ }
  const dirs={KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}
  function keyboard(){
   input.dx=input.dy=0;for(let key of keys){input.dx+=dirs[key][0];input.dy+=dirs[key][1]}
@@ -1018,7 +1256,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  listen(window,'keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||destroyed)return
   const code=e.code
-  if(dialog.open)return
+  if(dialog.open){shopKeys(e);return}
   if(!Object.hasOwn(dirs,code)&&!['Space','KeyQ','Escape','KeyB','KeyP','ShiftLeft','ShiftRight'].includes(code))return
   if(code==='Space'&&e.target.closest?.('button')&&!keys.size)return
   e.stopImmediatePropagation();e.preventDefault()
@@ -1029,7 +1267,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    if(document.activeElement!==canvas)canvas.focus({preventScroll:true})
   }else if(code==='Space'||code.startsWith('Shift'))input.fire=true
   else if(code==='KeyQ')input.drop=true
-  else if(code==='KeyB')open('shop')
+  else if(code==='KeyB'){open('shop');pointChoice()}
   else open('pause')
  },{capture:true})
  listen(window,'keyup',ev=>{if(keys.delete(ev.code))keyboard()},{capture:true})

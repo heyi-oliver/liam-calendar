@@ -454,7 +454,7 @@ async function enterRestaurant(){
  }
  try{
   const [{mountKitchen,restoreKitchen},remoteSave]=await Promise.all([
-   import('./kitchen.js?v=3978de2f1c11'),
+   import('./kitchen.js?v=cb7eff485e4b'),
    remote?database(path,{headers:{'X-Firebase-ETag':'true'}}).catch(()=>null):Promise.resolve(null)
   ])
   if(remote&&(!remoteSave||remoteSave.value&&!remoteSave.tag))remote=false
@@ -828,7 +828,10 @@ function setupUpdates(){
  modal.addEventListener('close',()=>{
   setTimeout(()=>{if(!modal.open){attend();releaseTick()}},250)
  })
- document.addEventListener('focusout',()=>{if(deferCard)setTimeout(attend,250)})
+ document.addEventListener('focusout',()=>{
+  if(deferCard||!owner&&checked&&editions[observed-1]?.stamp>seen||liveEdition().id>observed)
+   setTimeout(()=>{releaseTick();attend()},250)
+ })
  updateCoast()
  setupSparks();setupSharing()
  Promise.allSettled([syncGuest(),collectSpark()]).then(primeGuide)
@@ -882,7 +885,7 @@ function coastHandouts(){
  return coastMailCard()+`<button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span><b>相册</b><small>${sub}</small></span>›</button>`
 }
 function coastHome(){
- const streak=sparkSummary?.earned
+ const streak=sparkSummary?.day===ordinal(today)?sparkSummary.earned:0
  const tag=owner?'创作者预览':sparkFailed?'重试签到':streak?'连续 '+streak+' 天':'火花'
  const points=streak&&!owner?'今天 +'+streak:''
  const back=selected!==today?'<button class="lc-back" data-lc="today">回今天</button>':''
@@ -963,6 +966,9 @@ function paintCoast(){
  if(!month){
   const out=({today:coastHome,mail:mailPage,gifts:giftPage,album:albumPage})[active]()
   if(locTemplate!==out){$('#lcHome').innerHTML=out;locTemplate=out}
+ }else if(locTemplate){
+  // Remove the previous page and any embedded photo while the month is open.
+  $('#lcHome').replaceChildren();locTemplate=''
  }
  paintConnection()
  scheduleArt()
@@ -1042,7 +1048,7 @@ function updateCoast(){
 }
 
 const manager=editingPlan,planButton=$('#publishPlan')
-let shared=blank(),planRev='',inFlight=false,cardRev='',shownCard=null,loaded=false,replyAllowed=false
+let shared=blank(),planRev='',inFlight=null,cardRev='',shownCard=null,loaded=false,replyAllowed=false
 const timeFormatSG=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit'})
 const inboxDayId=day=>'ca1e0000-0000-4000-8000-0000000'+ordinal(day)
 function markStatus(msg){$('#cloudStatus').textContent=msg;paintConnection()}
@@ -1071,8 +1077,12 @@ function showLetter(){
  if($('#answer'))$('#answer').onclick=reply
 }
 async function syncGuest(){
- if(manager||inFlight||document.hidden)return
- inFlight=true
+ if(manager||document.hidden)return
+ if(inFlight)return inFlight
+ inFlight=refreshGuest()
+ try{await inFlight}finally{inFlight=null}
+}
+async function refreshGuest(){
  const root='channels/'+channel+'/',day=sgDay()
  try{
   async function syncPlan(){
@@ -1122,7 +1132,6 @@ async function syncGuest(){
   markStatus(e.denied?'当前会话无法访问日历，请重新登录。':'同步中断，仍可使用个人日历。')
   $('#retry').hidden=false
  }finally{
-  inFlight=false
   if(day!==sgDay())setTimeout(syncGuest,20)
  }
 }
