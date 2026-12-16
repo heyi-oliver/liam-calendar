@@ -3,10 +3,15 @@ const baseDB='https://liam-calendar-812d7-default-rtdb.asia-southeast1.firebased
 const appKey='AIzaSyDrdiJwgtoywmh8_2snQPY9zNxgNgkhBfE'
 const sgDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Singapore'}).format(new Date())
 async function requestDB(path,{method='GET',value,token,headers={},timeout=18000}={}){
- const resp=await fetch(baseDB+'/'+path+'.json'+(token?'?auth='+encodeURIComponent(token):''),{
-  method,cache:'no-store',signal:AbortSignal.timeout(timeout),headers,
+ if(!token)throw Error('请重新登录。')
+ const resp=await fetch(baseDB+'/'+path+'.json'+'?auth='+encodeURIComponent(token),{
+  method,cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(timeout),headers,
   body:value===undefined?undefined:JSON.stringify(value)})
- if(!resp.ok)throw Error(resp.status===412?'内容已在别处更新，请刷新。':resp.status===401||resp.status===403?'没有访问权限，请检查链接或重新登录。':'云端未响应，请稍后重试。')
+ if(!resp.ok){
+  const denied=resp.status===401||resp.status===403
+  const err=Error(resp.status===412?'内容已在别处更新，请刷新。':denied?'没有访问权限，请重新登录。':'云端未响应，请稍后重试。')
+  err.status=resp.status;err.denied=denied;throw err
+ }
  return {value:await resp.json(),tag:resp.headers.get('etag')}
 }
 async function asPhoto(file){

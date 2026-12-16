@@ -269,9 +269,32 @@ body{font-size:16px}
 @media(max-width:600px){#studioLink,.todayLetter{font-size:12px;padding:4px 6px}.top .actions{gap:0}.nav .brand svg{display:none}.brand{font-size:15px}.tabs{margin-left:1px}.tabs button{padding-inline:3px}.actions .icon{width:29px}.actions .primary{width:29px;height:29px}.lunar{font-size:11px}.legend button{font-size:12px}.watch .wrap{font-size:12px;gap:5px}.mailbox,.write{padding:16px}.station div{height:50px}.station{font-size:13px}.studio .top .brand img{display:none}.postButtons button{font-size:14px;padding:0 11px}.studio #land{min-height:112px}.studio #studioClock{font-size:13px}.letter .split{flex-wrap:wrap}}
 @media(max-width:405px){.top .nav .brand{font-size:0;gap:0}.top .nav .brand svg{display:block;width:33px}.studio .top .primary{font-size:13px;padding:0 6px}.studio .brand{font-size:14px}.desk{grid-template-columns:minmax(0,1fr)!important}}
 @media print{.watch{display:none}}
-#loginPanel{max-width:480px;margin:9vh auto}#loginPanel .card{margin:20px 0}#loginPanel img{vertical-align:middle}#loginPanel h1{margin:0;font-size:25px}#authStatus,.replyStatus{color:#8a4a27;white-space:pre-wrap}#loginPanel a,.cloudNav a,.watch a{color:#1d6749;text-decoration:none}
 .cloudNav{display:flex;gap:15px;align-items:center;flex-wrap:wrap;padding:15px 0;font-size:15px;font-weight:650}.cloudNav a{padding:6px 0;border-bottom:2px solid #237354}
 #inboxContent{margin-bottom:32px}.received{padding:16px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.received p,.sharedMemo{white-space:pre-wrap;overflow-wrap:anywhere}.received img{max-width:100%;max-height:320px;border-radius:10px;display:block;margin-top:12px}
 #replyLink{color:#275c42;font-size:14px;font-weight:bold;padding:7px 4px}.sharedMemo{background:#eef4e5;color:#335944;border-radius:8px;padding:10px;margin:8px 0}.sharedMemo:empty{display:none}
 #publishPlan{padding:8px 14px;background:var(--green);color:white;border-radius:9px}#cloudStatus{font-size:14px;font-weight:500}#replyForm input[type=file]{max-width:100%;font-size:14px}.watch .wrap{flex-wrap:wrap;gap:4px}
 @media(max-width:600px){.cloudNav{gap:10px;font-size:14px}.watch .wrap{font-size:12px}.watch #inviteTag{font-size:11px}.studio .top .brand{font-size:13px}.studio #visit{font-size:12px}.studio .top .primary{font-size:12px}}
+#loginPanel{width:min(440px,calc(100% - 32px));margin:clamp(24px,7vh,92px) auto 20px;line-height:1.5}
+#loginPanel .card{border:1px solid #dadfd2;border-radius:22px;overflow:hidden;box-shadow:0 16px 48px #3748290b,0 3px 8px #37482908;background:#fffef9}
+#loginPanel .entryArt{height:clamp(96px,15vh,140px);background-size:auto 202%;background-position:48% top;border-bottom:1px solid #b2bd9a;background-color:#cde7ee}
+#loginPanel .entryBody{padding:24px 34px 20px}
+#loginPanel .entryBrand{display:flex;align-items:center;gap:8px;color:#23583f;font:700 18px/1.2 var(--round);letter-spacing:-.5px}
+#loginPanel h1{margin:17px 0 4px;font-size:25px;line-height:1.35;letter-spacing:.02em}
+#loginPanel .hint{margin:6px 0 0;color:#51675a;font-size:14px;line-height:1.65}
+#loginPanel fieldset{margin:0}
+#loginPanel label{font-size:14px;margin-top:16px}
+#loginPanel input{height:46px;margin-top:5px;color:#183e30}
+#loginPanel input::placeholder{font-size:14px;color:#718076}
+#loginPanel .primary{width:100%;height:46px;margin-top:22px;font-size:16px}
+#loginPanel .mailAction{width:100%;min-height:44px;font-weight:600;font-size:14px;color:#256447;margin-top:6px}
+#loginPanel .entrySwitch{text-align:center;font-size:14px;margin:10px 0}
+#loginPanel a,.cloudNav a,.watch a,.logOut{color:#1d6749;text-decoration:none}
+#loginPanel a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px}
+#loginPanel .mailAction:hover,#loginPanel a:hover,.logOut:hover{text-decoration:underline;text-underline-offset:4px}
+#authStatus,.replyStatus{color:#8a4a27;white-space:pre-wrap;font-size:14px;overflow-wrap:anywhere}
+#authStatus{margin:5px 0 0}#authStatus:empty{display:none}
+#authStatus[data-info]{color:#23583f}
+.logOut{margin-left:auto;font-size:14px;min-height:34px;flex:none}
+@media(max-width:600px),(max-height:720px){#loginPanel{margin-top:22px}#loginPanel .entryBody{padding:20px 22px 12px}#loginPanel h1{margin-top:12px;font-size:23px}#loginPanel .entryArt{height:102px}}
+@media(max-height:540px){#loginPanel{margin-top:12px}#loginPanel .entryArt{display:none}}
+@media print{#loginPanel,.cloudNav{display:none!important}}

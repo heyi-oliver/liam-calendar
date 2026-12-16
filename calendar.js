@@ -1,4 +1,4 @@
-'use strict';
+export async function start({database, channel, owner, editingPlan, openAuthorized}) {
 /* Lunar month starts & solar terms derived with 6tail/lunar-javascript v1.7.9
 MIT License
 
@@ -52,22 +52,18 @@ const esc=t=>String(t??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&a
 const pad=x=>String(x).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),date=s=>new Date(s+'T12:00:00'),shift=(s,n)=>{let d=date(s);d.setDate(d.getDate()+n);return key(d)},ym=s=>s.slice(0,7),md=s=>+s.slice(5,7)+'月'+(+s.slice(8))+'日',weekday=s=>'周'+'日一二三四五六'[date(s).getDay()];
 const categories=['工作','生活','学习','娱乐','重要'],views=['晴日小镇','春日花溪','金色秋野','冬日列车'];
 const id=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
-const invite=new URLSearchParams(location.hash.slice(1)).get('invite')||'';
 let changedPlan=false
-const editingPlan=location.hash==='#manage'
-$('#loginPanel').hidden=!editingPlan;$('#ownerContent').hidden=editingPlan
-$('#syncBar').hidden=!editingPlan&&!invite
-const storeKey='liam-sg.v1.'+(invite?'guest':'public'),modal=$('#modal');
+const storeKey='liam-sg.v1.'+(owner?'owner':'guest'),modal=$('#modal');
 let today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Singapore"}).format(new Date()),selected=today,view='calendar',filters=new Set(),stamping=false,dragID='',toastClock,undoAction,currentScene=-1;
 const blank=()=>({version:1,events:[],rest:[],notes:{},scene:0,monday:false,lunar:true,compact:false});
 let db=blank(),canWrite=true;
 try{
  const stored=!editingPlan&&localStorage.getItem(storeKey);
- if(stored)db=JSON.parse(stored)
+ if(stored)db=validate(JSON.parse(stored))
 }catch{canWrite=false;warn()}
 function warn(){ $('#alert').hidden=false;$('#alert').textContent='浏览器无法保存数据。关闭网页前，请到设置中导出备份。'}
 function persist(){
- if(editingPlan){changedPlan=true;markStatus('修改尚未发布 · 点击「发布共享日历」同步给朋友。');return false}
+ if(editingPlan){changedPlan=true;markStatus('修改尚未发布 · 点击「发布共享日历」同步给 Liam。');return false}
 
  if(!canWrite){warn();return false}
  try{localStorage.setItem(storeKey,JSON.stringify(db));$('#alert').hidden=true;return true}catch{warn();return false}
@@ -256,7 +252,7 @@ function search(){
  }q.oninput=update;update()
 }
 function settings(){
- if(editingPlan){openBox('共享日历备份','<button class="tile" data-act="backup">导出备份文件</button><button class="tile" data-act="restore">从备份恢复</button><p class="hint">导入后请先核对隐私内容，再发布给持链接的朋友。</p>');return}
+ if(editingPlan){openBox('共享日历备份','<button class="tile" data-act="backup">导出备份文件</button><button class="tile" data-act="restore">从备份恢复</button><p class="hint">导入后请先核对隐私内容，再发布给 Liam。</p>');return}
  const opt=(name,label)=>`<label class="check tile">${label}<input type="checkbox" data-option="${name}" ${db[name]?'checked':''}></label>`;
  const btn=(a,i,label)=>`<button class="tile" data-act="${a}"><span class="flex">${icon(i,18)}${label}</span>${icon('next',16)}</button>`;
  openBox('日历设置',opt('monday','从星期一开始')+opt('lunar','显示农历')+btn('print','print','打印当前视图')+btn('backup','save','导出备份文件')+btn('restore','up','从备份恢复')+btn('ics','calendar','导出日程到日历（.ics）')+(isDemo()?btn('clear','trash','清除示例日程和休息章'):'')+`<p class="hint">日程和便签保存在当前浏览器中。更换浏览器、移动网页或清除浏览数据前，请先导出备份。导出时会排除示例。</p><p class="hint">点日期查看安排，双击空白处添加日程。拖动日程可以改期，点击上方分类可隐藏或显示日程。休息章用于自己排休。</p>`)
@@ -377,13 +373,13 @@ grid.ondragover=e=>{const cell=e.target.closest('[data-day]');if(dragID&&cell){e
 grid.ondragend=()=>{dragID='';all('.over').forEach(b=>b.classList.remove('over'))};
 grid.ondrop=e=>{const c=e.target.closest('[data-day]');if(c&&dragID){e.preventDefault();const i=dragID;grid.ondragend();move(i,c.dataset.day)}};
 $('#note').oninput=e=>{if(e.target.value)db.notes[ym(selected)]=e.target.value;else delete db.notes[ym(selected)];$('#saved').textContent=persist()?'已保存到本机':editingPlan?'尚未发布':'尚未保存'};
-window.addEventListener('storage',e=>{if(!editingPlan&&e.key===storeKey&&e.newValue){db=JSON.parse(e.newValue);render();if(modal.open){modal.close();toast('另一窗口更新了日历，已同步最新内容')}}});
+window.addEventListener('storage',e=>{if(!editingPlan&&e.key===storeKey&&e.newValue){try{db=validate(JSON.parse(e.newValue))}catch{return}render();if(modal.open){modal.close();toast('另一窗口更新了日历，已同步最新内容')}}});
 function messageCard(card){
  const pic=card.photo?'<img class="memento" src="'+esc(card.photo)+'" alt="随信照片">':'';
  const button=card.link?'<a class="gift" rel="noopener noreferrer" target="_blank" href="'+esc(card.link)+'">打开随信礼物</a>':''
  return '<div id="post" class="letter"><article><div class="landscape s'+card.scene+'"></div><div class="split"><b>'+esc(card.title)+'</b><span class="postmark">'+card.day.replaceAll('-','.')+'</span></div>'+pic+(card.body?'<p>'+esc(card.body)+'</p>':'')+button+'<footer>新加坡时间 · 今日限定</footer></article></div>'
 }
-const manager=location.hash==='#manage', planButton=$('#publishPlan')
+const manager=editingPlan, planButton=$('#publishPlan')
 let shared=blank(),planRev='',inFlight=false,cardRev='',shownCard=null,loaded=false
 function markStatus(msg){$('#cloudStatus').textContent=msg}
 function setClock(){
@@ -398,40 +394,41 @@ function clearLetter(){
 function showLetter(){
  if(!shownCard||sgDay()!==shownCard.day)return
  openBox('今日来信',messageCard(shownCard)+'<div class="footerBtns"><button class="soft" id="answer">写回信</button><button class="primary" data-act="close">收好这封信</button></div>')
- $('#answer').onclick=reply
+ $('#answer').hidden=owner;$('#answer').onclick=reply
 }
 async function syncGuest(){
- if(!invite||inFlight||document.hidden)return
- if(!/^[a-f0-9]{64}$/.test(invite)){markStatus('朋友链接不完整，请向创作者索取新链接。');return}
+ if(manager||inFlight||document.hidden)return
  inFlight=true
  try{
- const root='channels/'+invite+'/',day=sgDay()
- const plan=(await requestDB(root+'plan')).value
+ const root='channels/'+channel+'/',day=sgDay()
+ const plan=(await database(root+'plan')).value
  if((plan?.rev||'')!==planRev){
   shared=plan?validate({...blank(),...plan}):blank()
   planRev=plan?.rev||'';render()
  }
- $('#retry').hidden=true;$('#replyLink').hidden=false
- $('#inviteTag').textContent='好友日历'
- markStatus('已同步 · 个人日程仅保存在本机')
+ $('#retry').hidden=true;$('#replyLink').hidden=owner
+ $('#inviteTag').textContent=owner?'创作者预览':'Liam 的日历'
+ markStatus(owner?'预览中 · 个人改动不会发布':'已同步 · 个人日程仅保存在本机')
  const path=root+'letters/'+day
  let rev
- try{rev=(await requestDB(path+'/rev')).value}
- catch(e){if(e.message.startsWith('没有访问')){clearLetter();return}throw e}
+ try{rev=(await database(path+'/rev')).value}
+ catch(e){if(e.denied){clearLetter();return}throw e}
  if(!rev||sgDay()!==day)clearLetter()
  else if(rev!==cardRev){
-   const c=(await requestDB(path)).value
+   const c=(await database(path)).value
    clearLetter()
    if(c&&c.day===sgDay()&&c.rev===rev&&c.published===1){
     shownCard=c;cardRev=rev;$('#mail').hidden=false
     if(!modal.open&&!document.activeElement.matches('input,textarea')&&!document.hidden)showLetter()
    }
  }
- }catch(e){clearLetter();markStatus(e.message.startsWith('没有访问')?'链接已失效，请联系创作者。':'同步中断，仍可使用个人日历。');$('#retry').hidden=false}
+ }catch(e){clearLetter();if(e.denied){shared=blank();planRev='';render();$('#replyLink').hidden=true}
+  markStatus(e.denied?'当前会话无法访问日历，请重新登录。':'同步中断，仍可使用个人日历。');$('#retry').hidden=false}
  finally{inFlight=false}
 }
 function reply(){
- openBox('给小镇写回信',`<form id="replyForm"><label>署名（选填）<input name="name" maxlength="40" placeholder="怎么称呼你"></label>
+ if(owner||manager)return
+ openBox('写回信',`<form id="replyForm"><label>署名（选填）<input name="name" maxlength="40" placeholder="怎么称呼你"></label>
  <label>想说的话<textarea name="text" rows="5" maxlength="2500" placeholder="写下今天想分享的事…"></textarea></label>
  <label>附一张照片（选填）<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
  <p class="hint">文字或照片至少选一项。照片会压缩。只有创作者能查看，内容会保存在 Google Firebase 和创作者的私有 GitHub 仓库。</p><p class="replyStatus" role="status"></p>
@@ -442,51 +439,52 @@ function reply(){
   try{
    const f=form.elements,photo=await asPhoto(f.photo.files[0]),text=f.text.value.trim()
    if(!photo&&!text){status.textContent='请写些文字或选择照片。';return}
-   await requestDB('inbox/'+invite+'/'+messageID,{method:'PUT',value:{name:f.namedItem('name').value.trim(),time:{'.sv':'timestamp'},text,photo},timeout:45000})
+   await database('inbox/'+channel+'/'+messageID,{method:'PUT',value:{name:f.namedItem('name').value.trim(),time:{'.sv':'timestamp'},text,photo},timeout:45000})
    if(form.isConnected)modal.close();toast('回信已送达创作者的私密收件箱。')
-  }catch(err){status.textContent=err.message.startsWith('请选')||err.message.startsWith('图片')?err.message:'未能确认投递，请检查网络或链接，内容已保留。'}
+  }catch(err){status.textContent=err.message.startsWith('请选')||err.message.startsWith('图片')?err.message:'未能确认投递，请检查网络，内容已保留。'}
   finally{button.disabled=false}
  }
 }
 $('#replyLink').onclick=reply
 $('#mail').onclick=showLetter
 $('#retry').onclick=()=>{$('#retry').hidden=true;syncGuest()}
-$('#studioLink').hidden=!!invite||manager
-$('#inviteTag').textContent=manager?'共享编辑':invite?'正在连接':'个人日历'
+$('#studioLink').hidden=!owner||manager
+$('#studioLink').onclick=e=>{e.preventDefault();openAuthorized('./studio.html')}
+$('#inviteTag').textContent=manager?'共享编辑':'正在连接'
 if(manager){
  document.addEventListener('keydown',e=>{if(!loaded)e.stopImmediatePropagation()},true)
- loginPanel(async()=>{
-  const {value,tag}=await ownerDB('channels/'+channel+'/plan',{headers:{'X-Firebase-ETag':'true'}})
+ {
+  const {value}=await database('channels/'+channel+'/plan')
   db=value?validate({...blank(),...value}):blank()
   planRev=value?.rev||'';loaded=true
   planButton.hidden=false;$('#backStudio').hidden=false
-  if(window.opener)$('#backStudio').onclick=e=>{if(!window.opener.closed){e.preventDefault();window.close()}}
-  markStatus('共享编辑 · 点击发布后，持链接的朋友能看到日程、休息章和本月便签。')
+  $('#backStudio').onclick=e=>{e.preventDefault();if(window.opener&&!window.opener.closed)window.close();else openAuthorized('./studio.html')}
+  markStatus('共享编辑 · 点击发布后，Liam 能看到日程、休息章和便签。')
   render()
- })
+ }
  planButton.onclick=async()=>{
-  if(!loaded||!confirm('发布全部共享日程、休息章和各月便签给持链接的朋友？'))return
+  if(!loaded||!confirm('发布全部共享日程、休息章和各月便签给 Liam？'))return
   planButton.disabled=true
   try{
    const path='channels/'+channel+'/plan'
-   const current=await ownerDB(path,{headers:{'X-Firebase-ETag':'true'}})
+   const current=await database(path,{headers:{'X-Firebase-ETag':'true'}})
    if((current.value?.rev||'')!==planRev||current.value&&!current.tag)throw Error('内容已在别处更新，请先导出本地备份，再刷新。')
    const rev=id(),value={...clean(),rev}
-   if(current.value)await ownerDB('planHistory/'+planRev,{method:'PUT',value:current.value})
-   await ownerDB(path,{method:'PUT',value,headers:{'if-match':current.tag||'null_etag'}})
-   planRev=rev;markStatus('已发布 · 好友日历将在下次同步时更新。');changedPlan=false
+   if(current.value)await database('planHistory/'+planRev,{method:'PUT',value:current.value})
+   await database(path,{method:'PUT',value,headers:{'if-match':current.tag||'null_etag'}})
+   planRev=rev;markStatus('已发布 · Liam 的日历将在下次同步时更新。');changedPlan=false
   }catch(e){markStatus('未能发布。'+e.message)}
   finally{planButton.disabled=false}
  }
  window.addEventListener('beforeunload',e=>{if(changedPlan){e.preventDefault();e.returnValue=''}})
 }else{
  render()
- if(invite){
- markStatus('正在同步好友日历…');syncGuest()
+ markStatus('正在同步日历…');setTimeout(syncGuest,0)
  setInterval(syncGuest,45000)
  window.addEventListener('online',syncGuest)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){setClock();syncGuest()}})
- }
 }
 window.addEventListener('hashchange',()=>location.reload())
 setClock();setInterval(setClock,2000)
+
+}

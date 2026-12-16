@@ -5,28 +5,48 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Liam Calendar · 小镇日历</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://liam-calendar-812d7-default-rtdb.asia-southeast1.firebasedatabase.app">
+<title>Liam Calendar · 小镇创作室</title>
 <link rel="icon" href="./favicon.svg">
-<link rel="stylesheet" href="./calendar.css">
-<script defer src="./config.js"></script><script defer src="./auth.js"></script><script defer src="./studio.js"></script>
+<link rel="stylesheet" href="./calendar.css?v=2af91a0c492d">
+<script defer src="./config.js?v=22761814e7c8"></script>
+<script type="module" src="./auth.js?v=350761816120"></script>
 </head>
-<body class="studio"><main class="wrap" id="loginPanel"><a class="brand" href="./"><img src="favicon.svg" alt="" width="40"> Liam Calendar</a>
-<section class="write card"><h1>小镇创作室</h1>
-<p class="hint">仅日历主人可进入。首次使用请用创建项目的邮箱设置独立的日历密码，点击邮件中的验证链接后登录。</p>
-<form id="loginForm"><label>创作者邮箱<input type="email" name="email" autocomplete="username" required></label>
-<label>日历密码<input type="password" name="password" autocomplete="current-password" placeholder="至少 10 个字符，请勿使用邮箱密码"></label>
-<div class="postButtons"><button class="primary" value="login">登录</button><button class="soft" value="first">首次设置</button><button value="reset">忘记密码</button></div>
-<p id="authStatus" role="status"></p></form></section>
-<p><a href="./">返回个人日历</a>　<a href="https://liam-town-calendar.zrholiver0807.chatgpt.site/studio" rel="noreferrer">原版创作室</a></p></main>
+<body class="studio" data-app="./studio.js?v=4e90a9d2a620"><main id="loginPanel" class="wrap">
+ <section class="card" aria-labelledby="entryTitle">
+  <div class="entryArt landscape" aria-hidden="true"></div>
+  <div class="write entryBody">
+   <div class="entryBrand"><img src="./favicon.svg" alt="" width="32" height="29">Liam Calendar</div>
+   <h1 id="entryTitle">小镇创作室</h1>
+   <p class="hint" id="authHint">仅创作者可进入。首次使用，请先设置密码。</p>
+   <form id="loginForm" method="post">
+    <fieldset disabled>
+     <label for="accountEmail">邮箱</label>
+     <input id="accountEmail" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+     <div id="passwordRow">
+      <label for="accountPass">日历密码</label>
+      <input id="accountPass" type="password" name="password" autocomplete="current-password" maxlength="4096" placeholder="请使用日历专用密码">
+     </div>
+     <button type="submit" class="primary" id="loginSubmit" value="login">登录</button>
+     <button type="button" class="mailAction" id="resetPassword">首次设置密码 / 忘记密码</button>
+     <button type="button" class="mailAction" id="verifyEmail" hidden>发送邮箱验证邮件</button>
+    </fieldset>
+    <p id="authStatus" role="status" aria-live="polite"></p>
+    <noscript>请启用 JavaScript 后重新打开日历。</noscript>
+   </form>
+  </div>
+ </section>
+ <div class="entrySwitch"><a href="./">打开日历</a></div>
+</main>
 <div class="studio" id="ownerContent" hidden>
  <header class="top"><div class="wrap split">
  <a class="brand flex" href="./"><img width="44" height="42" alt="" src="./favicon.svg">Liam Calendar</a>
- <div class="flex"><a id="visit" hidden target="_blank" rel="noreferrer">朋友视角</a><button class="primary" id="share" disabled>复制朋友链接</button></div>
+ <div class="flex"><a id="visit" hidden target="_blank" rel="noreferrer">预览日历</a><button class="primary" id="share" disabled>复制日历链接</button></div>
  </div></header>
  <div id="scenery"><div class="landscape s0" id="land"></div></div>
  <main class="wrap">
  <div class="bar split"><h1>彩蛋创作室</h1><div id="studioClock">正在连接小镇…</div></div>
- <div class="cloudNav"><a id="openPlan" href="./#manage">编辑共享日历</a><a href="#inboxContent">朋友的回信</a><a href="./studio.html">退出登录</a></div><div class="desk">
+ <div class="cloudNav"><a id="openPlan" href="./#manage">编辑共享日历</a><a href="#inboxContent">Liam 的回信</a><button type="button" class="logOut" id="logOut">退出登录</button></div><div class="desk">
  <section class="card write">
  <div class="split"><h2 id="compose">写一封信</h2><span class="pill" id="phase">尚未保存</span></div>
  <form id="postForm">
@@ -44,7 +64,7 @@
  </section>
  <aside>
  <section class="card mailbox"><div class="split"><h2>我的信箱</h2><button class="soft" id="newLetter">＋ 写新信</button></div><div id="mailList"></div></section>
- <section class="notepad card"><h3>给朋友的链接</h3><p>复制一次，朋友每天打开同一条链接就能看到当天的信。持链接的朋友也能看到共享日程、休息章和便签，并可寄回文字或照片。请只发给收信人。</p><p>朋友自己添加的日程和便签保存在他的浏览器里。这里发布的信会自动送到他的日历。</p></section>
- </aside></div><section class="card mailbox" id="inboxContent"><div class="split"><h2>朋友的回信</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
+ <section class="notepad card"><h3>给 Liam 的日历</h3><p>把日历首页发给 Liam。他用预留的邮箱登录后，就能看到共享日程和当天开放的信。</p><p>他的个人日程和便签暂存于他的浏览器。你可以在下方查看回信和照片。</p></section>
+ </aside></div><section class="card mailbox" id="inboxContent"><div class="split"><h2>Liam 的回信</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
  <dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
  </div></body></html>
