@@ -53,16 +53,22 @@ const pad=x=>String(x).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth
 const categories=['工作','生活','学习','娱乐','重要'],views=['晴日小镇','春日花溪','金色秋野','冬日列车'];
 const id=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const invite=new URLSearchParams(location.hash.slice(1)).get('invite')||'';
+let changedPlan=false
+const editingPlan=location.hash==='#manage'
+$('#loginPanel').hidden=!editingPlan;$('#ownerContent').hidden=editingPlan
+$('#syncBar').hidden=!editingPlan&&!invite
 const storeKey='liam-sg.v1.'+(invite?'guest':'public'),modal=$('#modal');
 let today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Singapore"}).format(new Date()),selected=today,view='calendar',filters=new Set(),stamping=false,dragID='',toastClock,undoAction,currentScene=-1;
 const blank=()=>({version:1,events:[],rest:[],notes:{},scene:0,monday:false,lunar:true,compact:false});
 let db=blank(),canWrite=true;
 try{
- const stored=localStorage.getItem(storeKey);
+ const stored=!editingPlan&&localStorage.getItem(storeKey);
  if(stored)db=JSON.parse(stored)
 }catch{canWrite=false;warn()}
 function warn(){ $('#alert').hidden=false;$('#alert').textContent='浏览器无法保存数据。关闭网页前，请到设置中导出备份。'}
 function persist(){
+ if(editingPlan){changedPlan=true;markStatus('修改尚未发布 · 点击「发布共享日历」同步给朋友。');return false}
+
  if(!canWrite){warn();return false}
  try{localStorage.setItem(storeKey,JSON.stringify(db));$('#alert').hidden=true;return true}catch{warn();return false}
 }
@@ -71,10 +77,11 @@ function toast(text,undo,duration=4200){
  toastClock=setTimeout(()=>{t.hidden=true;undoAction=null},duration)
 }
 function commit(message,undo){persist();render();if(message)toast(message,undo)}
-const isRest=s=>db.rest.includes(s)||db.demoRest?.includes(s),isDemo=()=>db.demoRest?.length||db.events.some(e=>e.demo);
-const visible=()=>db.events.filter(e=>!filters.has(e.c)).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start,'en'));
+const isRest=s=>shared.rest.includes(s)||db.rest.includes(s)||db.demoRest?.includes(s),isDemo=()=>db.demoRest?.length||db.events.some(e=>e.demo);
+const together=()=>[...db.events,...shared.events.map(e=>({...e,id:"shared-"+e.id,shared:true}))];
+const visible=()=>together().filter(e=>!filters.has(e.c)).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start,'en'));
 const eventsOn=s=>visible().filter(e=>e.date===s);
-const item=i=>db.events.find(e=>e.id===i),time=e=>e.start?e.start+(e.end?' – '+e.end:''):e.untimed?'未写时间':'全天';
+const item=i=>together().find(e=>e.id===i),time=e=>e.start?e.start+(e.end?' – '+e.end:''):e.untimed?'未写时间':'全天';
 const chinese='一二三四五六七八九十',festivals={'01-01':'元旦','02-14':'情人节','03-08':'妇女节','05-01':'劳动节','06-01':'儿童节','09-10':'教师节','10-01':'国庆节','12-24':'平安夜','12-25':'圣诞节','12-31':'跨年夜'},traditional={'正月1':'春节','正月15':'元宵节','五月5':'端午节','七月7':'七夕','八月15':'中秋节','九月9':'重阳节','腊月8':'腊八节'};
 const terms='小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至'.split(' ');
 const lunarCache={};
@@ -174,13 +181,14 @@ function render(){
  $('#agenda').innerHTML=`<div class="dayTitle"><div><h2>${md(selected)}<span>${weekday(selected)}</span></h2><div class="sub">${selected===today?'<b class="tiny">今天</b>':''}${isRest(selected)?`<b class="tiny fest">${db.events.some(e=>e.date===selected&&e.title==='休息'&&e.start)?'时段休息':'休息日'}</b>`:''}${db.lunar&&l.m?'农历'+l.m+l.d+' ':''}${l.fest}</div></div>${sprig}</div>
  <div>${a.map(row).join('')||'<div class="empty">'+(db.events.some(e=>e.date===selected)?'当天的日程已被筛选隐藏':isRest(selected)?'今天休息，慢慢来。':'这一天还没有安排')+'</div>'}</div>
  <button class="add" data-act="new">${icon('plus',17)} 添加日程</button>`;
+ $('#sharedMemo').textContent=shared.notes[month]?'共享便签 · '+shared.notes[month]:'';
  if($('#note').value!==(db.notes[month]||''))$('#note').value=db.notes[month]||'';
  $('#saved').textContent='';
  const monthly=data.filter(e=>ym(e.date)===month);
  $('#status').textContent='本月 '+monthly.length+' 项日程　·　已完成 '+monthly.filter(e=>e.done).length+' 项　·　休息章 '+nRest+' 枚'+(filters.size?'　（已筛选）':'');
  $('#sample').innerHTML=isDemo()?'含示例日程和休息章 <button data-act="clear">清除示例</button>':'<button data-act="settings">设置与备份</button>';
 }
-function row(e){return `<div class="row cat${e.c} ${e.done?'done':''}">
+function row(e){if(e.shared)return '<div class="row cat'+e.c+'"><button class="rowBody" data-act="edit" data-val="'+e.id+'"><div><div class="title">'+esc(e.title)+'</div><small>'+esc(time(e))+'</small></div><span class="label">共享</span></button></div>';return `<div class="row cat${e.c} ${e.done?'done':''}">
 <button class="tick" data-act="done" data-val="${e.id}" aria-pressed="${e.done}" aria-label="${e.done?'取消完成':'完成'} ${esc(e.title)}">${e.done?icon('check',14):''}</button>
 <button class="rowBody" data-act="edit" data-val="${e.id}"><div><div class="title">${esc(e.title)}</div><small>${time(e)}</small></div><span class="label">${categories[e.c]}</span></button></div>`}
 function openBox(title,body){
@@ -192,7 +200,9 @@ function confirmBox(title,info,ok,callback){
  $('#confirm').onclick=()=>{modal.close();callback()}
 }
 function openEditor(i,day=selected){
- const old=item(i);let c=old?.c??categories.findIndex((_,i)=>!filters.has(i));if(c<0)c=0;
+ const old=item(i);
+ if(old?.shared){openBox('共享日程','<h3>'+esc(old.title)+'</h3><p>'+esc(old.date+' · '+time(old))+'</p><p class="sharedMemo">'+esc(old.detail)+'</p><p class="hint">由创作者发布。你可以另建个人日程。</p>');return}
+ let c=old?.c??categories.findIndex((_,i)=>!filters.has(i));if(c<0)c=0;
  openBox(old?'编辑日程':'新建日程',`<form id="editor">
  <label>日程名称<input type="text" id="title" required autofocus placeholder="想做什么？" maxlength="100" value="${esc(old?.title)}"></label>
  <div class="flex"><label class="expand">日期<input id="date" type="date" min="1900-01-01" max="2100-12-31" required value="${old?.date||day}"></label><label class="check"><input id="allDay" type="checkbox" ${old&&!old.start?'checked':''}> ${old?.untimed?'未定时间':'全天'}</label></div>
@@ -241,11 +251,12 @@ function search(){
  openBox('搜索日程','<input id="query" type="search" placeholder="在所有月份中搜索名称或备注" aria-label="搜索名称或备注" autofocus><div id="results"></div>');
  const q=$('#query');q.focus();
  function update(){
- const t=q.value.trim().toLowerCase(),r=db.events.filter(e=>!t?e.date>=today:(e.title+' '+e.detail+' '+e.date).toLowerCase().includes(t)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+ const t=q.value.trim().toLowerCase(),r=together().filter(e=>!t?e.date>=today:(e.title+' '+e.detail+' '+e.date).toLowerCase().includes(t)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
  $('#results').innerHTML='<p class="hint">'+(t?'找到 '+r.length+' 项日程':'即将到来')+'</p>'+(r.length?r.map(e=>`<button class="tile cat${e.c}" data-act="find" data-val="${e.id}"><span class="truncate">${esc(e.title)}</span><small>${e.date}　${e.start||time(e)}</small></button>`).join(''):'<div class="empty">没有匹配的日程</div>')
  }q.oninput=update;update()
 }
 function settings(){
+ if(editingPlan){openBox('共享日历备份','<button class="tile" data-act="backup">导出备份文件</button><button class="tile" data-act="restore">从备份恢复</button><p class="hint">导入后请先核对隐私内容，再发布给持链接的朋友。</p>');return}
  const opt=(name,label)=>`<label class="check tile">${label}<input type="checkbox" data-option="${name}" ${db[name]?'checked':''}></label>`;
  const btn=(a,i,label)=>`<button class="tile" data-act="${a}"><span class="flex">${icon(i,18)}${label}</span>${icon('next',16)}</button>`;
  openBox('日历设置',opt('monday','从星期一开始')+opt('lunar','显示农历')+btn('print','print','打印当前视图')+btn('backup','save','导出备份文件')+btn('restore','up','从备份恢复')+btn('ics','calendar','导出日程到日历（.ics）')+(isDemo()?btn('clear','trash','清除示例日程和休息章'):'')+`<p class="hint">日程和便签保存在当前浏览器中。更换浏览器、移动网页或清除浏览数据前，请先导出备份。导出时会排除示例。</p><p class="hint">点日期查看安排，双击空白处添加日程。拖动日程可以改期，点击上方分类可隐藏或显示日程。休息章用于自己排休。</p>`)
@@ -301,7 +312,7 @@ function step(n){const d=date(ym(selected)+'-01');d.setMonth(d.getMonth()+n);mon
 function choose(s){
  if(!isDate(s))return;
  if(stamping){
- if(isRest(s)){db.rest=db.rest.filter(d=>d!==s);db.demoRest=(db.demoRest||[]).filter(d=>d!==s)}else db.rest.push(s);
+ if(shared.rest.includes(s)){toast('这是共享休息日');return}if(isRest(s)){db.rest=db.rest.filter(d=>d!==s);db.demoRest=(db.demoRest||[]).filter(d=>d!==s)}else db.rest.push(s);
  persist();render();document.querySelector('[data-day="'+s+'"] .seal')?.classList.add('fresh')
  }else go(s,true)
 }
@@ -361,31 +372,121 @@ document.addEventListener('keydown',e=>{
  if(map[e.key]){e.preventDefault();action(map[e.key])}
 });
 const grid=$('#grid');
-grid.ondragstart=e=>{const b=e.target.closest('.event');if(!b||stamping){e.preventDefault();return}dragID=b.dataset.val;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragID)};
+grid.ondragstart=e=>{const b=e.target.closest('.event');if(!b||stamping||item(b.dataset.val)?.shared){e.preventDefault();return}dragID=b.dataset.val;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragID)};
 grid.ondragover=e=>{const cell=e.target.closest('[data-day]');if(dragID&&cell){e.preventDefault();if(!cell.classList.contains('over')){all('.over').forEach(b=>b.classList.remove('over'));cell.classList.add('over')}}};
 grid.ondragend=()=>{dragID='';all('.over').forEach(b=>b.classList.remove('over'))};
 grid.ondrop=e=>{const c=e.target.closest('[data-day]');if(c&&dragID){e.preventDefault();const i=dragID;grid.ondragend();move(i,c.dataset.day)}};
-$('#note').oninput=e=>{if(e.target.value)db.notes[ym(selected)]=e.target.value;else delete db.notes[ym(selected)];$('#saved').textContent=persist()?'已保存到本机':'尚未保存'};
-window.addEventListener('storage',e=>{if(e.key===storeKey&&e.newValue){db=JSON.parse(e.newValue);render();if(modal.open){modal.close();toast('另一窗口更新了日历，已同步最新内容')}}});
-
-// GitHub Pages can run the planner independently of the mail service.
-function localClock(){
- const now = new Date();
- const day = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Singapore'}).format(now);
- if(day!==today){
-   if(selected===today)selected=day;
-   today=day;render()
- }
- const time = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit'}).format(now)
- $('#sgtime').textContent='新加坡时间　'+md(today)+'　'+time+'　SGT'
+$('#note').oninput=e=>{if(e.target.value)db.notes[ym(selected)]=e.target.value;else delete db.notes[ym(selected)];$('#saved').textContent=persist()?'已保存到本机':editingPlan?'尚未发布':'尚未保存'};
+window.addEventListener('storage',e=>{if(!editingPlan&&e.key===storeKey&&e.newValue){db=JSON.parse(e.newValue);render();if(modal.open){modal.close();toast('另一窗口更新了日历，已同步最新内容')}}});
+function messageCard(card){
+ const pic=card.photo?'<img class="memento" src="'+esc(card.photo)+'" alt="随信照片">':'';
+ const button=card.link?'<a class="gift" rel="noopener noreferrer" target="_blank" href="'+esc(card.link)+'">打开随信礼物</a>':''
+ return '<div id="post" class="letter"><article><div class="landscape s'+card.scene+'"></div><div class="split"><b>'+esc(card.title)+'</b><span class="postmark">'+card.day.replaceAll('-','.')+'</span></div>'+pic+(card.body?'<p>'+esc(card.body)+'</p>':'')+button+'<footer>新加坡时间 · 今日限定</footer></article></div>'
 }
-$('#inviteTag').textContent='个人日历'
-if(invite){
- $('#studioLink').hidden=true
- $('#mail').hidden=false
- $('#mail').textContent='前往收信'
- $('#mail').onclick=()=>location.assign('https://liam-town-calendar.zrholiver0807.chatgpt.site/#invite='+encodeURIComponent(invite))
+const manager=location.hash==='#manage', planButton=$('#publishPlan')
+let shared=blank(),planRev='',inFlight=false,cardRev='',shownCard=null,loaded=false
+function markStatus(msg){$('#cloudStatus').textContent=msg}
+function setClock(){
+ const d=sgDay()
+ if(d!==today){if(selected===today)selected=d;today=d;clearLetter();render();syncGuest()}
+ $('#sgtime').textContent='新加坡时间　'+md(today)+'　'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit'}).format(new Date())+'　SGT'
+}
+function clearLetter(){
+ $('#mail').hidden=true;shownCard=null;cardRev=''
+ if($('#post')){modal.close();modal.innerHTML=''}
+}
+function showLetter(){
+ if(!shownCard||sgDay()!==shownCard.day)return
+ openBox('今日来信',messageCard(shownCard)+'<div class="footerBtns"><button class="soft" id="answer">写回信</button><button class="primary" data-act="close">收好这封信</button></div>')
+ $('#answer').onclick=reply
+}
+async function syncGuest(){
+ if(!invite||inFlight||document.hidden)return
+ if(!/^[a-f0-9]{64}$/.test(invite)){markStatus('朋友链接不完整，请向创作者索取新链接。');return}
+ inFlight=true
+ try{
+ const root='channels/'+invite+'/',day=sgDay()
+ const plan=(await requestDB(root+'plan')).value
+ if((plan?.rev||'')!==planRev){
+  shared=plan?validate({...blank(),...plan}):blank()
+  planRev=plan?.rev||'';render()
+ }
+ $('#retry').hidden=true;$('#replyLink').hidden=false
+ $('#inviteTag').textContent='好友日历'
+ markStatus('已同步 · 个人日程仅保存在本机')
+ const path=root+'letters/'+day
+ let rev
+ try{rev=(await requestDB(path+'/rev')).value}
+ catch(e){if(e.message.startsWith('没有访问')){clearLetter();return}throw e}
+ if(!rev||sgDay()!==day)clearLetter()
+ else if(rev!==cardRev){
+   const c=(await requestDB(path)).value
+   clearLetter()
+   if(c&&c.day===sgDay()&&c.rev===rev&&c.published===1){
+    shownCard=c;cardRev=rev;$('#mail').hidden=false
+    if(!modal.open&&!document.activeElement.matches('input,textarea')&&!document.hidden)showLetter()
+   }
+ }
+ }catch(e){clearLetter();markStatus(e.message.startsWith('没有访问')?'链接已失效，请联系创作者。':'同步中断，仍可使用个人日历。');$('#retry').hidden=false}
+ finally{inFlight=false}
+}
+function reply(){
+ openBox('给小镇写回信',`<form id="replyForm"><label>署名（选填）<input name="name" maxlength="40" placeholder="怎么称呼你"></label>
+ <label>想说的话<textarea name="text" rows="5" maxlength="2500" placeholder="写下今天想分享的事…"></textarea></label>
+ <label>附一张照片（选填）<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+ <p class="hint">文字或照片至少选一项。照片会压缩。只有创作者能查看，内容会保存在 Google Firebase 和创作者的私有 GitHub 仓库。</p><p class="replyStatus" role="status"></p>
+ <div class="footerBtns"><button type="button" class="soft" data-act="close">取消</button><button class="primary">寄出</button></div></form>`)
+ const form=$('#replyForm'),status=$('.replyStatus'),button=form.querySelector('.primary'),messageID=crypto.randomUUID()
+ form.onsubmit=async e=>{
+  e.preventDefault();button.disabled=true;status.textContent='正在寄出…'
+  try{
+   const f=form.elements,photo=await asPhoto(f.photo.files[0]),text=f.text.value.trim()
+   if(!photo&&!text){status.textContent='请写些文字或选择照片。';return}
+   await requestDB('inbox/'+invite+'/'+messageID,{method:'PUT',value:{name:f.namedItem('name').value.trim(),time:{'.sv':'timestamp'},text,photo},timeout:45000})
+   if(form.isConnected)modal.close();toast('回信已送达创作者的私密收件箱。')
+  }catch(err){status.textContent=err.message.startsWith('请选')||err.message.startsWith('图片')?err.message:'未能确认投递，请检查网络或链接，内容已保留。'}
+  finally{button.disabled=false}
+ }
+}
+$('#replyLink').onclick=reply
+$('#mail').onclick=showLetter
+$('#retry').onclick=()=>{$('#retry').hidden=true;syncGuest()}
+$('#studioLink').hidden=!!invite||manager
+$('#inviteTag').textContent=manager?'共享编辑':invite?'正在连接':'个人日历'
+if(manager){
+ document.addEventListener('keydown',e=>{if(!loaded)e.stopImmediatePropagation()},true)
+ loginPanel(async()=>{
+  const {value,tag}=await ownerDB('channels/'+channel+'/plan',{headers:{'X-Firebase-ETag':'true'}})
+  db=value?validate({...blank(),...value}):blank()
+  planRev=value?.rev||'';loaded=true
+  planButton.hidden=false;$('#backStudio').hidden=false
+  if(window.opener)$('#backStudio').onclick=e=>{if(!window.opener.closed){e.preventDefault();window.close()}}
+  markStatus('共享编辑 · 点击发布后，持链接的朋友能看到日程、休息章和本月便签。')
+  render()
+ })
+ planButton.onclick=async()=>{
+  if(!loaded||!confirm('发布全部共享日程、休息章和各月便签给持链接的朋友？'))return
+  planButton.disabled=true
+  try{
+   const path='channels/'+channel+'/plan'
+   const current=await ownerDB(path,{headers:{'X-Firebase-ETag':'true'}})
+   if((current.value?.rev||'')!==planRev||current.value&&!current.tag)throw Error('内容已在别处更新，请先导出本地备份，再刷新。')
+   const rev=id(),value={...clean(),rev}
+   if(current.value)await ownerDB('planHistory/'+planRev,{method:'PUT',value:current.value})
+   await ownerDB(path,{method:'PUT',value,headers:{'if-match':current.tag||'null_etag'}})
+   planRev=rev;markStatus('已发布 · 好友日历将在下次同步时更新。');changedPlan=false
+  }catch(e){markStatus('未能发布。'+e.message)}
+  finally{planButton.disabled=false}
+ }
+ window.addEventListener('beforeunload',e=>{if(changedPlan){e.preventDefault();e.returnValue=''}})
+}else{
+ render()
+ if(invite){
+ markStatus('正在同步好友日历…');syncGuest()
+ setInterval(syncGuest,45000)
+ window.addEventListener('online',syncGuest)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){setClock();syncGuest()}})
+ }
 }
 window.addEventListener('hashchange',()=>location.reload())
-document.addEventListener('visibilitychange',localClock)
-render();localClock();setInterval(localClock,10000)
+setClock();setInterval(setClock,2000)

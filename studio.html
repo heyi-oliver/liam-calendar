@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Liam Calendar · 小镇日历</title>
+<link rel="icon" href="./favicon.svg">
+<link rel="stylesheet" href="./calendar.css">
+<script defer src="./config.js"></script><script defer src="./auth.js"></script><script defer src="./studio.js"></script>
+</head>
+<body class="studio"><main class="wrap" id="loginPanel"><a class="brand" href="./"><img src="favicon.svg" alt="" width="40"> Liam Calendar</a>
+<section class="write card"><h1>小镇创作室</h1>
+<p class="hint">仅日历主人可进入。首次使用请用创建项目的邮箱设置独立的日历密码，点击邮件中的验证链接后登录。</p>
+<form id="loginForm"><label>创作者邮箱<input type="email" name="email" autocomplete="username" required></label>
+<label>日历密码<input type="password" name="password" autocomplete="current-password" placeholder="至少 10 个字符，请勿使用邮箱密码"></label>
+<div class="postButtons"><button class="primary" value="login">登录</button><button class="soft" value="first">首次设置</button><button value="reset">忘记密码</button></div>
+<p id="authStatus" role="status"></p></form></section>
+<p><a href="./">返回个人日历</a>　<a href="https://liam-town-calendar.zrholiver0807.chatgpt.site/studio" rel="noreferrer">原版创作室</a></p></main>
+<div class="studio" id="ownerContent" hidden>
+ <header class="top"><div class="wrap split">
+ <a class="brand flex" href="./"><img width="44" height="42" alt="" src="./favicon.svg">Liam Calendar</a>
+ <div class="flex"><a id="visit" hidden target="_blank" rel="noreferrer">朋友视角</a><button class="primary" id="share" disabled>复制朋友链接</button></div>
+ </div></header>
+ <div id="scenery"><div class="landscape s0" id="land"></div></div>
+ <main class="wrap">
+ <div class="bar split"><h1>彩蛋创作室</h1><div id="studioClock">正在连接小镇…</div></div>
+ <div class="cloudNav"><a id="openPlan" href="./#manage">编辑共享日历</a><a href="#inboxContent">朋友的回信</a><a href="./studio.html">退出登录</a></div><div class="desk">
+ <section class="card write">
+ <div class="split"><h2 id="compose">写一封信</h2><span class="pill" id="phase">尚未保存</span></div>
+ <form id="postForm">
+ <label>送达日期 · 新加坡时间<input id="when" type="date" required min="2000-01-01" max="2099-12-31"/></label>
+ <div class="hint">每个日期可放一封信。当天 00:00 开放，次日 00:00 收起。选已有日期可直接编辑。</div>
+ <label>标题<input id="subject" maxlength="60" required placeholder="给今天的你"/></label>
+ <label>信的内容<textarea id="bodyText" maxlength="5000" rows="6" placeholder="写下想在这一天告诉他的话…"></textarea></label>
+ <fieldset><legend>选择信纸</legend><div id="stationery"></div></fieldset>
+ <label>随信照片 <small>可选，上传时自动缩小</small><input type="file" accept="image/jpeg,image/png,image/webp" id="file"/></label>
+ <div class="flex" id="picRow" hidden><img alt="照片预览" id="thumb"><button type="button" id="removePic">移除照片</button></div>
+ <label>歌曲、视频或礼物链接 <small>可选</small><input type="url" placeholder="https://" id="url" maxlength="2000"/></label>
+ <div class="postButtons"><button type="button" class="soft" id="preview">预览</button><button class="soft" type="button" id="draft">存草稿</button><button class="primary" id="publish" type="submit">定时发布</button></div>
+ <p id="notice" role="status"></p>
+ </form>
+ </section>
+ <aside>
+ <section class="card mailbox"><div class="split"><h2>我的信箱</h2><button class="soft" id="newLetter">＋ 写新信</button></div><div id="mailList"></div></section>
+ <section class="notepad card"><h3>给朋友的链接</h3><p>复制一次，朋友每天打开同一条链接就能看到当天的信。持链接的朋友也能看到共享日程、休息章和便签，并可寄回文字或照片。请只发给收信人。</p><p>朋友自己添加的日程和便签保存在他的浏览器里。这里发布的信会自动送到他的日历。</p></section>
+ </aside></div><section class="card mailbox" id="inboxContent"><div class="split"><h2>朋友的回信</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
+ <dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
+ </div></body></html>

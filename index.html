@@ -8,9 +8,17 @@
 <title>Liam Calendar · 小镇日历</title>
 <link rel="icon" href="./favicon.svg">
 <link rel="stylesheet" href="./calendar.css">
-<script defer src="./calendar.js"></script>
+<script defer src="./config.js"></script><script defer src="./auth.js"></script><script defer src="./calendar.js"></script>
 </head>
-<body>
+<body><main class="wrap" id="loginPanel" hidden><a class="brand" href="./"><img src="favicon.svg" alt="" width="40"> Liam Calendar</a>
+<section class="write card"><h1>小镇创作室</h1>
+<p class="hint">仅日历主人可进入。首次使用请用创建项目的邮箱设置独立的日历密码，点击邮件中的验证链接后登录。</p>
+<form id="loginForm"><label>创作者邮箱<input type="email" name="email" autocomplete="username" required></label>
+<label>日历密码<input type="password" name="password" autocomplete="current-password" placeholder="至少 10 个字符，请勿使用邮箱密码"></label>
+<div class="postButtons"><button class="primary" value="login">登录</button><button class="soft" value="first">首次设置</button><button value="reset">忘记密码</button></div>
+<p id="authStatus" role="status"></p></form></section>
+<p><a href="./">返回个人日历</a>　<a href="https://liam-town-calendar.zrholiver0807.chatgpt.site/studio" rel="noreferrer">原版创作室</a></p></main>
+<div id="ownerContent">
 <header class="top">
 <div class="wrap split">
 <div class="nav">
@@ -23,7 +31,7 @@
 <path d="M3 41Q20 36 34 40T51 40Q47 47 27 46T3 41Z" fill="#65ac68"/></svg>Liam Calendar</button>
 <nav class="tabs flex"><button id="monthView" data-act="calendar" aria-label="月历"><i data-i="calendar"></i><span>月历</span></button><button id="listView" data-act="list" aria-label="日程清单"><i data-i="list"></i><span>日程清单</span></button></nav>
 </div>
-<div class="actions"><button class="todayLetter" id="mail" hidden>今日来信</button><a href="https://liam-town-calendar.zrholiver0807.chatgpt.site/studio" rel="noreferrer" target="_blank" id="studioLink">创作室</a>
+<div class="actions"><button class="todayLetter" id="mail" hidden>今日来信</button><a href="./studio.html" id="studioLink">创作室</a>
 <button class="icon" data-act="search" title="搜索日程（/）" aria-label="搜索日程"><i data-i="search"></i></button>
 <button class="icon" data-act="scene" title="切换风景" aria-label="切换风景"><i data-i="scene"></i></button>
 <button class="icon" data-act="settings" aria-label="日历设置与备份" title="日历设置与备份"><i data-i="settings"></i></button>
@@ -32,10 +40,10 @@
 </div></div>
 </header>
 <div id="scenery"><button id="land" class="landscape" data-act="postcard"></button></div>
-<div class="watch"><div class="wrap split"><div id="sgtime" role="status">正在校准新加坡时间…</div><button hidden id="retry">重新连接</button><span id="inviteTag"></span></div></div>
+<div class="watch"><div class="wrap split"><div id="sgtime" role="status">正在校准新加坡时间…</div><button hidden id="retry">重新连接</button><button id="replyLink" hidden>写回信</button><span id="inviteTag"></span></div></div>
 <div id="alert" hidden role="alert"></div>
 <main id="planner" class="wrap">
-<div class="bar split">
+<div class="cloudNav" id="syncBar"><a href="./studio.html" id="backStudio" hidden>返回创作室</a><button id="publishPlan" hidden>发布共享日历</button><span id="cloudStatus" role="status"></span></div><div class="bar split">
 <div class="flex dateNav">
 <button id="month" data-act="jump" title="选择年月"></button>
 <button class="icon" data-act="prev" title="上个月" aria-label="上个月"><i data-i="prev"></i></button>
@@ -54,7 +62,7 @@
 <section class="card" id="agenda" aria-label="当日日程"></section>
 <section class="card notepad">
 <h3 class="flex"><i data-i="pen"></i>本月便签</h3>
-<textarea id="note" aria-label="本月便签" placeholder="写下这个月想做的事…" maxlength="3000"></textarea>
+<div class="sharedMemo" id="sharedMemo"></div><textarea id="note" aria-label="本月便签" placeholder="写下这个月想做的事…" maxlength="3000"></textarea>
 <div id="saved"></div>
 <div id="meow" hidden></div><svg tabindex="0" role="button" data-act="cat" aria-label="摸摸小猫" class="catArt" viewBox="0 0 92 57" stroke="#584127" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="#ffb153">
 <path d="M70 51Q97 27 75 25Q66 27 72 34Q77 34 73 41L64 47Z"/><path d="M19 50Q11 44 15 31L14 11Q15 6 29 18Q35 15 46 18Q58 6 59 11L60 30Q67 42 61 49Q72 49 71 56H15Q12 51 19 50Z"/>
@@ -73,4 +81,4 @@
 <dialog id="modal" aria-labelledby="heading"></dialog>
 <input type="file" id="restore" accept=".json,application/json" hidden>
 <div id="toast" role="status" hidden></div>
-</body></html>
+</div></body></html>
