@@ -124,7 +124,7 @@ async function enter(){
  }
  if(typeof channel!=='string'||!/^[a-f0-9]{64}$/.test(channel))throw Error('共享日历暂未就绪，请联系创作者。')
  if(!session)throw Error('请重新登录。')
- const app=await import(appSrc)
+ const [app]=await Promise.all([import(appSrc),initialClock])
  started=true
  await app.start({database,channel,owner,editingPlan,openAuthorized})
  if(!session)return
@@ -237,3 +237,21 @@ async function begin(){
  }finally{setBusy(false)}
 }
 begin()
+
+// Once the pixel coast has opened, carry the landscape to the sign-in page.
+// No account or application data is queried to paint this public header.
+initialClock.then(async()=>{
+ if(!released(4))return
+ const {makeCoast}=await import('./artwork.js?v=86fb1f82e4ce')
+ document.body.classList.add('lc-entry-ready')
+ const drawInto=selector=>{
+  const el=document.querySelector(selector)
+  if(!el)return
+  const canvas=document.createElement('canvas');el.replaceChildren(canvas)
+  const scene=makeCoast(canvas)
+  const paint=()=>scene.draw(1.35)
+  new ResizeObserver(paint).observe(el);paint()
+ }
+ drawInto('.entryArt')
+ if(studio)drawInto('#land')
+}).catch(()=>{})

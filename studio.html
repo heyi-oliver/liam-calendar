@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://liam-calendar-812d7-default-rtdb.asia-southeast1.firebasedatabase.app">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://liam-calendar-812d7-default-rtdb.asia-southeast1.firebasedatabase.app">
 <title>Liam Calendar · 小镇创作室</title>
 <link rel="icon" href="./favicon.svg">
-<link rel="stylesheet" href="./calendar.css?v=2af91a0c492d">
-<script defer src="./config.js?v=22761814e7c8"></script>
-<script type="module" src="./auth.js?v=350761816120"></script>
+<link rel="stylesheet" href="./calendar.css?v=0cce2d68b8ef">
+<script defer src="./config.js?v=558905c118db"></script>
+<script type="module" src="./auth.js?v=59b0ab9a21dc"></script>
 </head>
-<body class="studio" data-app="./studio.js?v=4e90a9d2a620"><main id="loginPanel" class="wrap">
+<body class="studio" data-app="./studio.js?v=fff25db7b0c3"><main id="loginPanel" class="wrap">
  <section class="card" aria-labelledby="entryTitle">
   <div class="entryArt landscape" aria-hidden="true"></div>
   <div class="write entryBody">
@@ -45,26 +45,36 @@
  </div></header>
  <div id="scenery"><div class="landscape s0" id="land"></div></div>
  <main class="wrap">
- <div class="bar split"><h1>彩蛋创作室</h1><div id="studioClock">正在连接小镇…</div></div>
- <div class="cloudNav"><a id="openPlan" href="./#manage">编辑共享日历</a><a href="#inboxContent">Liam 的回信</a><button type="button" class="logOut" id="logOut">退出登录</button></div><div class="desk">
+ <div class="bar split"><h1>小镇创作室</h1><div id="studioClock">正在连接小镇…</div></div>
+ <div class="cloudNav"><a id="openPlan" href="./#manage">编辑共享日历</a><a href="#inboxContent">收到的卡片</a><a href="#studioBoard">更新与试玩</a><button type="button" class="logOut" id="logOut">退出登录</button></div><div class="desk">
  <section class="card write">
- <div class="split"><h2 id="compose">写一封信</h2><span class="pill" id="phase">尚未保存</span></div>
+ <div class="split"><h2 id="compose">寄张明信片</h2><span class="pill" id="phase">尚未保存</span></div>
  <form id="postForm">
  <label>送达日期 · 新加坡时间<input id="when" type="date" required min="2000-01-01" max="2099-12-31"/></label>
- <div class="hint">每个日期可放一封信。当天 00:00 开放，次日 00:00 收起。选已有日期可直接编辑。</div>
- <label>标题<input id="subject" maxlength="60" required placeholder="给今天的你"/></label>
- <label>信的内容<textarea id="bodyText" maxlength="5000" rows="6" placeholder="写下想在这一天告诉他的话…"></textarea></label>
- <fieldset><legend>选择信纸</legend><div id="stationery"></div></fieldset>
- <label>随信照片 <small>可选，上传时自动缩小</small><input type="file" accept="image/jpeg,image/png,image/webp" id="file"/></label>
- <div class="flex" id="picRow" hidden><img alt="照片预览" id="thumb"><button type="button" id="removePic">移除照片</button></div>
- <label>歌曲、视频或礼物链接 <small>可选</small><input type="url" placeholder="https://" id="url" maxlength="2000"/></label>
- <div class="postButtons"><button type="button" class="soft" id="preview">预览</button><button class="soft" type="button" id="draft">存草稿</button><button class="primary" id="publish" type="submit">定时发布</button></div>
+ <div class="hint">一天一张，送达当天 00:00 开放，次日 00:00 收起。选已有日期可以修改。</div>
+ <div class="picture-box"><label>添张照片 <small>只传照片就能寄出。JPG、PNG 或 WebP，最大 20 MB。</small><input type="file" accept="image/jpeg,image/png,image/webp" id="file"></label>
+ <div class="flex" id="picRow" hidden><img alt="照片预览" id="thumb"><button type="button" id="removePic">移除照片</button></div></div>
+ <label>留句话 <span class="optional">选填</span><textarea id="bodyText" maxlength="5000" rows="3" placeholder="刚刚看到这片海。"></textarea></label>
+ <label>标题 <span class="optional">选填</span><input id="subject" maxlength="60" placeholder="给这张卡片起个名字"></label>
+ <details id="moreOptions"><summary>选择信纸或附上链接</summary>
+ <fieldset><legend>无照片时的信纸</legend><div id="stationery"></div></fieldset>
+ <label>歌曲、视频或礼物链接 <small>可选</small><input type="url" placeholder="https://" id="url" maxlength="2000"></label></details>
+<div class="postButtons"><button type="button" class="soft" id="preview">预览</button><button class="soft" type="button" id="draft">存草稿</button><button class="primary" id="publish" type="submit">定时发布</button></div>
  <p id="notice" role="status"></p>
  </form>
  </section>
  <aside>
- <section class="card mailbox"><div class="split"><h2>我的信箱</h2><button class="soft" id="newLetter">＋ 写新信</button></div><div id="mailList"></div></section>
- <section class="notepad card"><h3>给 Liam 的日历</h3><p>把日历首页发给 Liam。他用预留的邮箱登录后，就能看到共享日程和当天开放的信。</p><p>他的个人日程和便签暂存于他的浏览器。你可以在下方查看回信和照片。</p></section>
- </aside></div><section class="card mailbox" id="inboxContent"><div class="split"><h2>Liam 的回信</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
+ <section class="card mailbox"><div class="split"><h2>已写的卡片</h2><button class="soft" id="newLetter">＋ 新卡片</button></div><div id="mailList"></div></section>
+ <section class="notepad card"><h3>给 Liam 的日历</h3><p>把日历首页发给 Liam。他用预留的邮箱登录后，就能看到共享日程和当天开放的信。</p><p>他的个人日程和便签暂存于他的浏览器。回寄功能默认关闭，可在「更新与试玩」中设置。</p></section>
+ </aside></div><section id="studioBoard" class="card mailbox">
+ <div class="split"><h2>更新日程</h2><button id="playEarly" type="button" class="soft">试玩海风小馆</button></div>
+ <p class="hint">新加坡时间。试玩单独存档，不影响 Liam 的进度。正式站只显示已到时间的功能。</p>
+ <details><summary>查看六次更新</summary><div id="studioReleases"></div></details>
+ <div class="studioToggle"><div><b>允许 Liam 寄一张卡片</b><p>每天最多一张，文字或照片都可以。关闭后仍能查看收到的卡片。</p></div>
+ <label><span id="enableReplyStatus"></span><input type="checkbox" role="switch" aria-label="允许 Liam 每天回寄一张卡片" disabled id="enableReply"></label></div>
+ <div class="studioToggle"><div><b>商店开放兑换</b><p>12 月 22 日 16:00 后生效。关掉后暂停新兑换，已收藏的卡片保留。</p></div>
+ <label><span id="enableShopStatus"></span><input type="checkbox" role="switch" aria-label="商店到期后允许兑换" disabled id="enableShop"></label></div>
+</section>
+<section class="card mailbox" id="inboxContent"><div class="split"><h2>收到的卡片</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
  <dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
  </div></body></html>

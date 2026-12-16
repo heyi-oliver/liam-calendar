@@ -1,3 +1,4 @@
+import {Ink, makeCoast, makeIsle, memoryPrint} from './artwork.js?v=86fb1f82e4ce'
 export async function start({database, channel, owner, editingPlan, openAuthorized}) {
 /* Lunar month starts & solar terms derived with 6tail/lunar-javascript v1.7.9
 MIT License
@@ -54,7 +55,7 @@ const categories=['工作','生活','学习','娱乐','重要'],views=['晴日�
 const id=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 let changedPlan=false
 const storeKey='liam-sg.v1.'+(owner?'owner':'guest'),modal=$('#modal');
-let today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Singapore"}).format(new Date()),selected=today,view='calendar',filters=new Set(),stamping=false,dragID='',toastClock,undoAction,currentScene=-1;
+let today=sgDay(),selected=today,view='calendar',filters=new Set(),stamping=false,dragID='',toastClock,undoAction,currentScene=-1;
 const blank=()=>({version:1,events:[],rest:[],notes:{},scene:0,monday:false,lunar:true,compact:false});
 let db=blank(),canWrite=true;
 try{
@@ -177,11 +178,13 @@ function render(){
  $('#agenda').innerHTML=`<div class="dayTitle"><div><h2>${md(selected)}<span>${weekday(selected)}</span></h2><div class="sub">${selected===today?'<b class="tiny">今天</b>':''}${isRest(selected)?`<b class="tiny fest">${db.events.some(e=>e.date===selected&&e.title==='休息'&&e.start)?'时段休息':'休息日'}</b>`:''}${db.lunar&&l.m?'农历'+l.m+l.d+' ':''}${l.fest}</div></div>${sprig}</div>
  <div>${a.map(row).join('')||'<div class="empty">'+(db.events.some(e=>e.date===selected)?'当天的日程已被筛选隐藏':isRest(selected)?'今天休息，慢慢来。':'这一天还没有安排')+'</div>'}</div>
  <button class="add" data-act="new">${icon('plus',17)} 添加日程</button>`;
+ renderShareButton();
  $('#sharedMemo').textContent=shared.notes[month]?'共享便签 · '+shared.notes[month]:'';
  if($('#note').value!==(db.notes[month]||''))$('#note').value=db.notes[month]||'';
  $('#saved').textContent='';
  const monthly=data.filter(e=>ym(e.date)===month);
  $('#status').textContent='本月 '+monthly.length+' 项日程　·　已完成 '+monthly.filter(e=>e.done).length+' 项　·　休息章 '+nRest+' 枚'+(filters.size?'　（已筛选）':'');
+ paintCoast();
  $('#sample').innerHTML=isDemo()?'含示例日程和休息章 <button data-act="clear">清除示例</button>':'<button data-act="settings">设置与备份</button>';
 }
 function row(e){if(e.shared)return '<div class="row cat'+e.c+'"><button class="rowBody" data-act="edit" data-val="'+e.id+'"><div><div class="title">'+esc(e.title)+'</div><small>'+esc(time(e))+'</small></div><span class="label">共享</span></button></div>';return `<div class="row cat${e.c} ${e.done?'done':''}">
@@ -313,7 +316,7 @@ function choose(s){
  }else go(s,true)
 }
 function move(i,s){
- const e=item(i);if(!e||e.date===s||!isDate(s))return;
+ const e=item(i);if(!e||e.shared||e.date===s||!isDate(s))return;
  const prior={...e};e.date=s;e.demo=false;selected=s;
  commit('已移到'+md(s),()=>{Object.assign(e,prior);selected=prior.date;commit('已撤销改期')})
 }
@@ -331,12 +334,12 @@ function action(a,v){
  view='calendar';stamping=!stamping;render();if(stamping)toast('点日期盖休息章，再点一次取消。完成后点「结束盖章」。',null,3500);else $('#toast').hidden=true;break;
  case 'cat':petCat();break;
  case 'postcard':postcard();break;
- case 'done':{const e=item(v);e.done=!e.done;if(e.done&&db.events.every(x=>x.date!==e.date||x.done))celebrate(document.querySelector('[data-act="done"][data-val="'+v+'"]'));commit();break}
+ case 'done':{const e=item(v);if(!e||e.shared)return;e.done=!e.done;if(e.done&&db.events.every(x=>x.date!==e.date||x.done))celebrate(document.querySelector('[data-act="done"][data-val="'+v+'"]'));commit();break}
  case 'edit':openEditor(v);break;
  case 'new':openEditor();break;
  case 'filter':if(filters.has(+v))filters.delete(+v);else filters.add(+v);render();break;
  case 'search':search();break;
- case 'find':modal.close();filters.clear();view='calendar';stamping=false;go(item(v).date,true);break;
+ case 'find':modal.close();if(coast)openCoast('calendar');filters.clear();view='calendar';stamping=false;go(item(v).date,true);break;
  case 'scene':sceneBox();break;
  case 'settings':settings();break;
  case 'backup':modal.close();download('Liam Calendar 备份-'+today+'.json',JSON.stringify(clean(),null,2),'application/json');break;
@@ -358,7 +361,7 @@ document.addEventListener('click',e=>{
  }else if(btn)action(btn.dataset.act,btn.dataset.val)
 });
 document.addEventListener('keydown',e=>{
- if(modal.open||e.target.matches('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(currentGame||modal.open||e.target.matches('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.matches('.catArt')&&['Enter',' '].includes(e.key)){e.preventDefault();petCat();return}
  const s=e.target.dataset.day;
  if(s&&['Enter',' '].includes(e.key)){e.preventDefault();choose(s);document.querySelector('[data-day="'+s+'"]')?.focus();return}
@@ -374,74 +377,772 @@ grid.ondragend=()=>{dragID='';all('.over').forEach(b=>b.classList.remove('over')
 grid.ondrop=e=>{const c=e.target.closest('[data-day]');if(c&&dragID){e.preventDefault();const i=dragID;grid.ondragend();move(i,c.dataset.day)}};
 $('#note').oninput=e=>{if(e.target.value)db.notes[ym(selected)]=e.target.value;else delete db.notes[ym(selected)];$('#saved').textContent=persist()?'已保存到本机':editingPlan?'尚未发布':'尚未保存'};
 window.addEventListener('storage',e=>{if(!editingPlan&&e.key===storeKey&&e.newValue){try{db=validate(JSON.parse(e.newValue))}catch{return}render();if(modal.open){modal.close();toast('另一窗口更新了日历，已同步最新内容')}}});
+
+// Both studio preview and recipient use this same renderer. A single image
+// is a finished postcard. Keep previous titles, full notes and gift links.
 function messageCard(card){
- const pic=card.photo?'<img class="memento" src="'+esc(card.photo)+'" alt="随信照片">':'';
- const button=card.link?'<a class="gift" rel="noopener noreferrer" target="_blank" href="'+esc(card.link)+'">打开随信礼物</a>':''
- return '<div id="post" class="letter"><article><div class="landscape s'+card.scene+'"></div><div class="split"><b>'+esc(card.title)+'</b><span class="postmark">'+card.day.replaceAll('-','.')+'</span></div>'+pic+(card.body?'<p>'+esc(card.body)+'</p>':'')+button+'<footer>新加坡时间 · 今日限定</footer></article></div>'
+ const photo=typeof card.photo==='string'&&/^data:image\/jpeg;base64,\/9j\/[a-z0-9+/=]+$/i.test(card.photo)
+ let link=''
+ if(card.link)try{
+  const u=new URL(card.link)
+  if(u.protocol==='https:'&&!u.username&&!u.password)link='<a class="lc-gift-link" href="'+esc(u.href)+'" rel="noopener noreferrer" target="_blank">打开随卡礼物 ↗</a>'
+ }catch{}
+ const title=card.title?'<b class="lc-post-title">'+esc(card.title)+'</b>':''
+ const note=card.body?.trim()?'<p>'+esc(card.body)+'</p>':''
+ const scene=[0,1,2,3].includes(card.scene)?card.scene:0
+ const front=photo?'<img alt="随卡照片" class="memento" src="'+esc(card.photo)+'">':'<div class="landscape s'+scene+'"></div>'
+ const stamp='<div class="lc-postmark">'+Ink.i('mail',24)+'<time>'+esc(card.day?.replaceAll('-','.'))+'</time><small>SG</small></div>'
+ return '<div id="post" class="lc-post '+(photo?'photo':'paper')+'"><article>'+front+'<div class="lc-post-strip">'+title+stamp+'</div>'+note+link+'</article></div>'
 }
-const manager=editingPlan, planButton=$('#publishPlan')
-let shared=blank(),planRev='',inFlight=false,cardRev='',shownCard=null,loaded=false
-function markStatus(msg){$('#cloudStatus').textContent=msg}
+
+// The creator can play in an isolated preview slot from the studio.
+// Liam's game opens from the island, with optimistic concurrency on saves.
+let currentGame=null
+async function enterRestaurant(){
+ if(currentGame||(!owner&&!released(6)))return
+ const root=$('#ownerContent')
+ const host=document.createElement('div')
+ const scroll=scrollY
+ const localSlot=owner?'coast.kitchen.creator.v8':'coast.kitchen.play.v8'
+ const path='channels/'+channel+'/kitchen'
+ let initial='',etag,remote=!owner,stopped=false,last='',pending=null,busy=false,timer=0
+ currentGame=host
+ function savedLabel(text){
+  const label=host.querySelector('.kg-savelabel')
+  if(label)label.textContent=text
+ }
+ function localOnly(message){
+  remote=false;clearTimeout(timer);pending=null
+  savedLabel(message)
+  const tip=host.querySelector('.kg-toast')
+  if(tip){tip.hidden=false;tip.textContent=message;setTimeout(()=>{tip.hidden=true},4700)}
+ }
+ async function push(){
+  clearTimeout(timer);timer=0
+  if(!remote||busy||!pending||pending===last)return
+  busy=true;const snapshot=pending;pending=null
+  try{
+   const response=await database(path,{method:'PUT',value:snapshot,headers:{'if-match':etag,'X-Firebase-ETag':'true'}})
+   last=snapshot;etag=response.tag
+   if(!etag){
+    const check=await database(path,{headers:{'X-Firebase-ETag':'true'}})
+    if(!check.tag||check.value!==snapshot)throw Error()
+    etag=check.tag
+   }
+   savedLabel('进度已同步 · 店款与火花分开')
+  }catch(e){
+   localOnly(e.status===412?'别处有新进度。本局只存本机，可以导出保留。':'这次进度只存本机，暂停后可以导出。')
+  }finally{
+   busy=false
+   if(pending!==null&&remote){if(stopped)push();else if(!timer)timer=setTimeout(push,12000)}
+  }
+ }
+ function save(data,force){
+  if(!remote)return
+  if(!last&&data.includes('"started":false')&&!initial)return
+  pending=data
+  if(stopped||document.hidden){push();return}
+  if(!timer)timer=setTimeout(push,force?2600:12000)
+ }
+ function leave(){
+  stopped=true
+  push()
+  host.remove();root.hidden=false;currentGame=null
+  document.body.classList.remove('lc-playing')
+  window.dispatchEvent(new Event('resize'));window.scrollTo(0,scroll)
+  if(typeof attend==='function')attend()
+ }
+ try{
+  const [{mountKitchen,restoreKitchen},remoteSave]=await Promise.all([
+   import('./kitchen.js?v=3978de2f1c11'),
+   remote?database(path,{headers:{'X-Firebase-ETag':'true'}}).catch(()=>null):Promise.resolve(null)
+  ])
+  if(remote&&(!remoteSave||remoteSave.value&&!remoteSave.tag))remote=false
+  etag=remoteSave?.tag||'null_etag'
+  if(remoteSave?.value){
+   if(restoreKitchen(remoteSave.value)){initial=remoteSave.value;last=initial}
+   else remote=false
+  }
+  if(!owner&&initial){
+   try{
+    const ownSave=localStorage.getItem(localSlot),local=restoreKitchen(ownSave),cloud=restoreKitchen(initial)
+    if(local&&cloud&&(local.orders>cloud.orders||local.orders===cloud.orders&&local.clock>cloud.clock+10)){
+     if(confirm('此浏览器还有一份进度（已售 '+local.orders+' 份），云端已售 '+cloud.orders+' 份。要从本机进度继续并同步吗？'))initial=ownSave
+    }
+   }catch{}
+  }
+  root.hidden=true;document.body.append(host);document.body.classList.add('lc-playing')
+  window.scrollTo(0,0)
+  mountKitchen(host,{slot:localSlot,onSave:save,initial,onExit:leave})
+  if(!owner&&!remote)localOnly('云端暂时未连接，本局只存本机。')
+ }catch{
+  leave()
+  const notify=typeof toast==='function'?toast:flash
+  notify('暂时无法打开小馆，请联网后重试。')
+ }
+}
+
+// The server admits exactly one transition per date or per collectible.
+// All saves include an ETag so a slow tab never overwrites another tab.
+const ordinal=iso=>Date.parse(iso)/86400000
+const isoFromOrdinal=n=>new Date(n*86400000).toISOString().slice(0,10)
+const gifts=[
+ {id:'ride',name:'海风单车',color:'#1467cc',price:3,art:'@ride',copy:'海风吹过花篮，单车停在夏天。'},
+ {id:'night',name:'屋顶的两只猫',color:'#544694',price:6,art:'@night',copy:'灯一盏一盏亮了，屋顶上多了两个小影子。'}
+]
+const walletPath='channels/'+channel+'/wallet'
+let sparkSummary=null,sparkButton=null,sparkLoading=false,sparkAttempt='',sparkFailed=false,shopClosed=false
+const sparkIcon=Ink.i('spark',21)
+const giftCache=new Map()
+function giftPrint(v){
+ if(!giftCache.has(v.id))giftCache.set(v.id,memoryPrint(v.art))
+ return giftCache.get(v.id)
+}
+function nextWallet(old,d){
+ if(!old)return {day:d,run:1,coins:1,log:'d'+d,ride:false,night:false}
+ if(d<=old.day)return old
+ const run=old.day===d-1?old.run+1:1
+ return {...old,day:d,run,coins:old.coins+run,log:old.log+',d'+d}
+}
+function summarizeWallet(wallet){
+ let total=0,run=0,last=0,best=0
+ const credits=new Map()
+ for(const key of wallet.log.split(',')){
+  const n=Number(key.slice(1))
+  run=n===last+1?run+1:1;best=Math.max(best,run)
+  total+=run;last=n;credits.set(n,run)
+ }
+ return {credits,earned:run,total:wallet.coins,lifetime:total,days:credits.size,best,day:wallet.day,wallet}
+}
+function offerSpark(){
+ if(manager||!released(2))return false
+ if(!sparkButton){
+  sparkButton=document.createElement('button');sparkButton.id='sparks'
+  sparkButton.innerHTML=sparkIcon+'<span>点亮今日火花</span>'
+  sparkButton.onclick=sparkDetails
+  const shop=document.createElement('button');shop.id='earlyShop';shop.onclick=()=>showGifts()
+  $('#syncBar').insertBefore(sparkButton,$('#cloudStatus'));sparkButton.after(shop)
+ }
+ $('#earlyShop').innerHTML=Ink.i('gifts',20)+(released(5)?'火花商店':'商店预告')
+ return true
+}
+function displaySparks(){
+ if(!sparkButton)return
+ const label=sparkButton.querySelector('span')
+ sparkButton.disabled=sparkLoading
+ label.textContent=owner?'创作者预览':sparkLoading?'正在签到…':sparkFailed?'重试签到':sparkSummary?.day===ordinal(sgDay())?
+  '连胜 '+sparkSummary.earned+' 天 · '+sparkSummary.total+' 火花':'点亮今日火花'
+ sparkButton.title=owner?'预览不会影响 Liam 的记录':sparkFailed?'请核对网络后重试':sparkSummary?'今天 +'+sparkSummary.earned+' 枚，查看签到记录':'点击签到'
+ paintCoast()
+}
+async function readWallet(){
+ return database(walletPath,{headers:{'X-Firebase-ETag':'true'}})
+}
+async function writeWallet(current,value){
+ if(current.value&&!current.tag)throw Error('请刷新后重试。')
+ return (await database(walletPath,{method:'PUT',value,headers:{'if-match':current.tag||'null_etag'}})).value
+}
+async function collectSpark(retry=false){
+ if(document.hidden||sparkLoading||!offerSpark())return
+ const iso=sgDay(),d=ordinal(iso)
+ if(owner){displaySparks();return}
+ if(sparkSummary?.day===d&&!retry||!retry&&sparkAttempt===iso)return
+ sparkAttempt=iso;sparkLoading=true;sparkFailed=false;displaySparks()
+ try{
+  const current=await readWallet()
+  let wallet=current.value
+  if(!wallet||wallet.day<d){
+   try{wallet=await writeWallet(current,nextWallet(wallet,d))}
+   catch{wallet=(await readWallet()).value}
+  }
+  if(iso!==sgDay())return
+  if(!wallet||wallet.day!==d)throw Error('日期未确认')
+  sparkSummary=summarizeWallet(wallet)
+ }catch{sparkFailed=true}
+ finally{
+  sparkLoading=false
+  if(iso!==sgDay())sparkAttempt=''
+  displaySparks()
+ }
+}
+function featureDayChanged(){
+ sparkAttempt='';sparkFailed=false
+ if(sparkButton)displaySparks()
+}
+function setupSparks(){
+ if(manager)return
+ const returning=()=>{if(!document.hidden&&released(2))collectSpark(true)}
+ window.addEventListener('online',returning)
+ document.addEventListener('visibilitychange',returning)
+ function active(e){
+  if(!e.isTrusted||document.hidden||sparkAttempt===today||!released(2)||e.target.closest?.('#sparks'))return
+  collectSpark()
+ }
+ if(!owner){
+  window.addEventListener('pointerdown',active,{passive:true})
+  window.addEventListener('keydown',active)
+ }
+}
+async function sparkDetails(){
+ if(!released(2))return
+ if(!owner&&!sparkLoading&&(!sparkSummary||sparkSummary.day!==ordinal(sgDay())||sparkFailed))await collectSpark(true)
+ const info=sparkSummary
+ if(!owner&&(!info||info.day!==ordinal(sgDay())||sparkFailed)){
+  openBox('连胜火花','<p class="hint">今天的火花暂时没能确认，已有记录会保留。</p><button class="primary" id="retrySpark">重新连接</button>')
+  $('#retrySpark').onclick=sparkDetails;return
+ }
+ let week='',stats='',score=''
+ if(info){
+  const {day,credits,days,earned,best,lifetime,total}=info
+  score=`<div class="sparkScore">${Ink.i('spark',49)}<div><strong>${total}</strong> 枚火花<p>连续登录 ${earned} 天，今天获得 ${earned} 枚。</p></div></div>`
+  if(released(3)){
+   for(let n=day-6;n<=day;n++){
+    const date=isoFromOrdinal(n),v=credits.get(n)
+    week+=`<li class="${n===day?'current':v?'lit':''}"><span>${date.slice(5).replace('-','/')}</span>${v?Ink.i('spark',19):'<i></i>'}<b>${v?'+'+v:'–'}</b></li>`
+   }
+   const history=Array.from(credits).reverse().map(([n,v])=>'<li><span>'+isoFromOrdinal(n)+'</span><b>+'+v+'</b></li>').join('')
+   const spent=gifts.filter(x=>info.wallet[x.id]).map(x=>'<li><span>'+x.name+'</span><b>−'+x.price+'</b></li>').join('')
+   stats=`<ol class="sparkWeek" aria-label="最近七天的火花">${week}</ol>
+    <div class="sparkStats">累计登录 ${days} 天　·　最长连胜 ${best} 天</div>
+    <details class="sparkHistory"><summary>查看签到记录</summary><ol>${history}</ol><p>共获得 ${lifetime} 枚，已用 ${lifetime-total} 枚。</p>${spent?'<ol>'+spent+'</ol>':''}</details>`
+  }
+ }else score='<div class="sparkScore">'+Ink.i('spark',42)+'<div>创作者预览<p>此处不签到，也不变更 Liam 的余额。</p></div></div>'
+ openBox('连胜火花',score+stats+'<p class="hint">每天首次打开自动签到，按新加坡日期计算。连续第几天就得几枚，断一天就从 1 枚开始，已攒的火花会留下。</p>'+
+ '<button class="lc-shopline" id="openGifts">'+Ink.i('gifts',30)+'<span><b>'+(released(5)?'火花商店':'商店预告')+'</b><small>'+(released(5)?'挑一张像素卡片放进相册。':'攒下的火花，以后可以换小礼物。')+'</small></span>›</button>')
+ $('#openGifts').onclick=()=>{modal.close();showGifts()}
+}
+function giftList(ownedOnly=false){
+ const available=gifts.filter(v=>!ownedOnly||sparkSummary?.wallet[v.id])
+ return available.map(v=>{
+  const has=sparkSummary?.wallet[v.id],delta=v.price-(sparkSummary?.total||0)
+  const status=has?'已收藏 · 查看':owner?'创作者预览':shopClosed?'暂停兑换':delta>0?'还差 '+delta+' 枚':'去兑换'
+  return `<button class="lc-product" data-gift="${v.id}"><img src="${giftPrint(v)}" alt="${v.name}"><span><b>${v.name}</b><small>${has?'已放入相册':v.price+' 枚火花'}</small></span><strong>${status}</strong></button>`
+ }).join('')
+}
+function showGifts(){
+ if(!released(2))return
+ if(released(4)){openCoast('gifts');return}
+ openBox('火花商店',previewShop())
+}
+function previewShop(){
+ return `<div class="lc-waitlist">${Ink.i('shop',70)}<h3>小铺正在布置橱窗</h3><p>每天来日历走一走，点亮的火花可以在这里换礼物。第一批是能留在相册里的像素风景卡。</p><span>${sparkIcon} ${owner?'创作者预览':'已攒下 '+(sparkSummary?String(sparkSummary.total):'…')+' 枚火花'}</span><p>开店前只积累火花，不会扣分。</p></div>`
+}
+function giftView(id){
+ const v=gifts.find(v=>v.id===id)
+ if(!v||!released(5))return
+ const has=sparkSummary?.wallet[id],balance=sparkSummary?.total||0
+ const ok=has||(!owner&&!shopClosed&&balance>=v.price)
+ const txt=has?'保存卡片':owner?'预览不扣分':shopClosed?'商店暂时休息':!ok?'还差 '+(v.price-balance)+' 枚':'确认兑换 · '+v.price+' 枚'
+ openBox(v.name,`<div class="lc-print"><img src="${giftPrint(v)}" alt="${v.name}"><p>${v.copy}</p><small>${has?'已经收藏，可以再次保存。':'数字明信片 · 每款限换一次'+(!owner?' · 余额 '+balance+' 枚':'')}</small></div>
+  <div class="footerBtns"><button class="soft" data-act="close">返回</button><button class="primary" id="claimGift" ${ok?'':'disabled'}>${txt}</button></div><div id="giftMsg" role="status"></div>`)
+ const action=$('#claimGift'),status=$('#giftMsg')
+ action.onclick=async()=>{
+  if(has){
+   const img=$('.lc-print img');await img.decode()
+   const c=document.createElement('canvas');c.width=img.naturalWidth*8;c.height=img.naturalHeight*8
+   const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,c.width,c.height)
+   const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=v.name+'.png';a.click()
+   return
+  }
+  if(!ok||owner||shopClosed)return
+  action.disabled=true;status.textContent='正在核对余额…'
+  try{
+   const current=await readWallet(),w=current.value
+   if(!w||w.day!==ordinal(sgDay())||w.coins<v.price&&!w[id])throw Error()
+   const result=w[id]?w:await writeWallet(current,{...w,[id]:true,coins:w.coins-v.price})
+   sparkSummary=summarizeWallet(result);displaySparks()
+   if(action.isConnected&&modal.open)giftView(id)
+   toast('「'+v.name+'」已放入相册。')
+  }catch{
+   await collectSpark(true)
+   if(!action.isConnected||!modal.open)return
+   if(sparkSummary?.wallet[id]){giftView(id);return}
+   status.textContent='还没能确认兑换，请重新核对余额和网络。'
+  }
+ }
+}
+
+// A separate, explicit snapshot per date. No personal calendar or memo upload.
+const sharedPath='channels/'+channel+'/sharedDays'
+let snapshots=null,snapshotSequence=0
+function mayOfferSharing(){return !owner&&!editingPlan&&shareReady()}
+function renderShareButton(){
+ if(!mayOfferSharing())return
+ let btn=$('#shareDay')
+ if(!btn){
+  btn=document.createElement('button');btn.type='button';btn.id='shareDay'
+  $('#agenda').append(btn)
+ }
+ const count=Object.values(snapshots?.[selected]?.items||{}).length
+ btn.textContent=count?'已分享 '+count+' 项 · 管理':'分享这一天'
+ btn.onclick=()=>shareDay(selected)
+}
+async function refreshShares(){
+ if(document.hidden||!mayOfferSharing())return
+ const request=++snapshotSequence
+ try{
+  const entries=(await database(sharedPath)).value||{}
+  if(request!==snapshotSequence)return
+  snapshots=entries;renderShareButton();paintCoast()
+ }catch{
+  // A direct day read is still required before the user can change anything.
+  if(request===snapshotSequence){snapshots=null;renderShareButton()}
+ }
+}
+function setupSharing(){
+ if(owner||editingPlan)return
+ refreshShares()
+ document.addEventListener('visibilitychange',refreshShares)
+ window.addEventListener('online',refreshShares)
+}
+async function shareDay(day){
+ if(!mayOfferSharing()||!isDate(day))return
+ const path=sharedPath+'/'+day
+ openBox('分享 '+md(day)+' 的安排','<div id="shareContent" role="status">正在核对已分享的安排…</div>')
+ const box=$('#shareContent')
+ let current
+ try{
+  current=await database(path,{headers:{'X-Firebase-ETag':'true'}})
+  if(current.value&&!current.tag)throw Error('加载失败')
+ }catch{
+  if(box.isConnected){box.textContent='暂时无法核对这一天的安排。请联网后重试。'}
+  return
+ }
+ if(!box.isConnected||!modal.open)return
+ const previous=Object.values(current.value?.items||{})
+ function remember(value){
+  snapshotSequence++
+  if(!snapshots)snapshots={}
+  if(value)snapshots[day]=value;else delete snapshots[day]
+  renderShareButton();paintCoast()
+ }
+ remember(current.value)
+ const local=db.events.filter(e=>e.date===day&&!e.demo&&!e.shared).sort((a,b)=>a.start.localeCompare(b.start))
+  .map(e=>({title:e.title,time:time(e)}))
+ const activeList=previous.length?'<div class="shareSent"><b>创作者现在能看到</b>'+
+   previous.map(e=>'<div><span>'+esc(e.title)+'</span><small>'+esc(e.time)+'</small></div>').join('')+'</div>':''
+ const checklist=local.length?'<div class="shareChoices">'+local.map((e,n)=>
+  '<label><input type="checkbox" value="'+n+'"><span>'+esc(e.title)+'</span><small>'+esc(e.time)+'</small></label>').join('')+'</div>':
+  '<p class="hint">本机这一天还没有可分享的个人日程。</p>'
+ box.innerHTML=activeList+'<p class="hint">选中的标题和时间会发到创作室。备注、便签和未选的日程会留在本机。'+
+  (previous.length?'重新分享会替换这一天上次的内容。':'修改本机日程后，需再次分享才能更新。')+'</p>'+
+  checklist+'<div class="shareNotice" role="status"></div><div class="footerBtns shareActions">'+
+  (previous.length?'<button id="unshare" class="del">撤回这一天</button>':'')+
+  '<button class="soft" data-act="close">取消</button>'+
+  (local.length?'<button id="confirmShare" class="primary" disabled>分享给创作者</button>':'')+'</div>'
+ const action=box.querySelector('#confirmShare'),withdraw=box.querySelector('#unshare'),notice=box.querySelector('.shareNotice')
+ const chosen=()=>Array.from(box.querySelectorAll('input:checked'),c=>local[Number(c.value)])
+ box.onchange=()=>{
+  const count=chosen().length
+  if(action)action.disabled=!count||count>100
+  notice.textContent=count>100?'一次最多分享 100 项。':count?'已选择 '+count+' 项':''
+ }
+ async function update(remove){
+  const items=chosen()
+  if(!remove&&(!items.length||items.length>100))return
+  if(remove&&!confirm('撤回 '+md(day)+' 已分享的全部安排？本机日程不受影响。'))return
+  const value=remove?null:{items,rev:crypto.randomUUID()}
+  for(const control of box.querySelectorAll('input,button'))control.disabled=true
+  notice.textContent=remove?'正在撤回…':'正在分享…'
+  try{
+   await database(path,{method:'PUT',value,headers:{'if-match':current.tag||'null_etag'}})
+   remember(value)
+   if(box.isConnected)modal.close()
+   toast(remove?'已从创作室撤回，本机日程保留。':'已分享 '+items.length+' 项安排。可在这一天管理或撤回。')
+  }catch(e){
+   if(!box.isConnected)return
+   notice.textContent=e.status===412?'这一天已在其他设备上更新。请关闭窗口后重新核对。':'未确认保存，请检查网络，再打开这一天核对。'
+   box.querySelector('[data-act=close]').disabled=false
+  }
+ }
+ if(action)action.onclick=()=>update(false)
+ if(withdraw)withdraw.onclick=()=>update(true)
+}
+
+// Only released chapters appear in Liam's app. If he missed several, show
+// the latest one once, with a compact recap instead of stacking dialogs.
+let observed=liveEdition().id,checked=false,seen=0,offered=0,deferCard=false,tourBusy=false
+const tourKey='lc.intro.'+(owner?'preview':'liam')+'.v1'
+const pathSeen='channels/'+channel+'/tour'
+function okToInterrupt(){
+ return !document.hidden&&!modal.open&&!document.querySelector('.kg-app')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')
+}
+function showUpdates(){
+ const listed=editions.filter(e=>e.id<=observed).reverse()
+ openBox('更新小记','<div class="lc-archive">'+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${e.at.slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
+ for(const btn of modal.querySelectorAll('[data-edition]'))btn.onclick=()=>showIntro(editions[Number(btn.dataset.edition)-1],true)
+}
+function showIntro(item,manual=false){
+ if(!item||!released(item.id)||manager)return
+ const missed=manual?[]:editions.filter(e=>e.stamp>seen&&e.id<item.id&&e.id>1)
+ const more=missed.length?'<details class="lc-recap"><summary>还多了这些 · '+missed.length+' 项</summary>'+missed.map(e=>'<p><b>'+esc(e.title)+'</b> '+esc(e.summary)+'</p>').join('')+'</details>':''
+ const scene=item.icon
+ const banner=`<div class="lc-tour-scene t${item.id}" aria-hidden="true"><div class="lc-far"></div><i></i><span>${Ink.i(scene,63)}</span><i></i><i></i></div>`
+ openBox('小镇更新 · v'+item.version,`<article id="tourCard" class="lc-tour">${banner}
+  <h3>${esc(item.title)}</h3><b>${esc(item.summary)}</b><p>${esc(item.detail)}</p>${more}</article>
+  <div class="footerBtns"><button class="soft" id="skipTour" data-act="close">${manual?'关上':'知道了'}</button><button id="tryTour" class="primary">${esc(item.cta)}</button></div>`)
+ $('#tryTour').onclick=()=>{
+  modal.close()
+  if(item.route==='sparks')sparkDetails()
+  else if(item.route==='gifts')showGifts()
+  else if(item.route==='mail'){if(shownCard)showLetter();else toast('今天还没有明信片。')}
+  else if(item.route==='shop')enterRestaurant()
+  else if(item.route==='today'){go(today);openCoast('today')}
+ }
+ if(manual||owner)return
+ seen=Math.max(seen,item.stamp);offered=item.id
+ try{localStorage.setItem(tourKey,String(seen))}catch{}
+ database(pathSeen,{method:'PUT',value:item.stamp}).catch(()=>{})
+}
+function attend(){
+ if(manager||!checked||!okToInterrupt())return
+ if(deferCard&&shownCard){
+  deferCard=false;showLetter();return
+ }
+ const item=editions[observed-1]
+ if(owner||!item||item.id<2||item.id<=offered||seen>=item.stamp||tourBusy)return
+ showIntro(item)
+}
+async function primeGuide(){
+ if(manager)return
+ let local=0
+ try{local=Number(localStorage.getItem(tourKey))||0}catch{}
+ if(!owner)try{seen=Math.max(local,Number((await database(pathSeen)).value)||0)}catch{seen=local}
+ checked=true;attend()
+}
+function releaseTick(){
+ if(manager||document.hidden||tourBusy)return
+ const entry=liveEdition()
+ if(entry.id<=observed)return
+ if(!okToInterrupt())return
+ observed=entry.id;checked=false;tourBusy=true
+ updateCoast()
+ if(entry.id>=4){render();refreshShares()}
+ const action=entry.id>=2?collectSpark():Promise.resolve()
+ Promise.allSettled([syncGuest(),action]).then(async()=>{tourBusy=false;await primeGuide()})
+}
+function setupUpdates(){
+ const button=document.createElement('button')
+ button.id='releaseNotes';button.textContent='更新小记';button.onclick=showUpdates
+ $('#logOut').before(button)
+ modal.addEventListener('close',()=>{
+  setTimeout(()=>{if(!modal.open){attend();releaseTick()}},250)
+ })
+ document.addEventListener('focusout',()=>{if(deferCard)setTimeout(attend,250)})
+ updateCoast()
+ setupSparks();setupSharing()
+ Promise.allSettled([syncGuest(),collectSpark()]).then(primeGuide)
+}
+
+// Pixel calendar takes over the presentation only. The same original editor,
+// monthly planner, shared agenda, photo window and export format remain live.
+let coast=null,coastRoute='today',island=false,coastScene=null,isleScene=null
+let coastFrame=0,coastLast=0,artSeed='',navTemplate='',locTemplate='',isleAnchors=''
+const themeKey='liam.ui.v2.'+(owner?'creator':'guest')
+const reducedArt=matchMedia('(prefers-reduced-motion: reduce)')
+const coastSteps=[['today','今天'],['calendar','日历'],['album','相册'],['mail','信箱'],['gifts','兑换'],['shop','小馆']]
+const clipText=(s,n)=>Array.from(String(s||'')).slice(0,n).join('')+(Array.from(String(s||'')).length>n?'…':'')
+const swatch=(s,n)=>`<span class="lc-label" data-c="${n||0}">${esc(s)}</span>`
+function byDate(day){return together().filter(e=>e.date===day).sort((a,b)=>a.start.localeCompare(b.start))}
+function coastWeek(){
+ const start=shift(selected,-((date(selected).getDay()+6)%7))
+ return '<div class="lc-week">'+Array.from('一二三四五六日',(w,i)=>{
+  const d=shift(start,i),events=byDate(d)
+  const dots=events.slice(0,3).map(v=>'<i class="lc-cat'+v.c+'"></i>').join('')
+  return `<button data-lc="choose" data-val="${d}" aria-label="${md(d)} 星期${w}，${events.length} 项安排" aria-pressed="${d===selected}" ${isDate(d)?'':'disabled'}><small>${w}</small><b>${Number(d.slice(-2))}</b><span>${dots||(isRest(d)?'<i class="lc-cat1"></i>':'')}</span></button>`
+ }).join('')+'</div>'
+}
+function coastList(){
+ const events=byDate(selected)
+ const name=selected===today?'今天的安排':md(selected)+'的安排'
+ const sharedToday=Object.values(snapshots?.[selected]?.items||{})
+ const eventText=e=>esc(e.start||time(e))
+ return `<section class="lc-agenda"><div class="lc-section-head"><h2>${name}</h2><span>${isRest(selected)?'休息日':''}</span><button class="lc-new" data-lc="new" aria-label="添加日程">＋</button></div>
+ ${events.length?events.map(e=>{
+  const shown=e.shared||sharedToday.some(s=>e.title===s.title&&time(e)===s.time)
+  return `<button class="lc-event" data-lc="edit" data-val="${esc(e.id)}"><time>${eventText(e)}</time><b class="${e.done?'lc-done':''}">${esc(e.title)}</b><small class="${shown?'is-shared':''}">${e.shared?'共享':shown?'已分享':'仅自己'}</small></button>`
+ }).join(''):'<button class="lc-emptyday" data-lc="new">'+Ink.i('note',26)+'<span>今天还没写安排</span><strong>记一件事</strong></button>'.replace('今天',today===selected?'今天':'这天')}
+ <button class="lc-monthjump" data-lc="calendar">打开月历 <span>›</span></button></section>`
+}
+function coastMailCard(){
+ if(!shownCard)return `<button class="lc-mailbox empty" data-lc="mail">${Ink.i('mail',29)}<span><b>今日信箱</b><small>今天还没有明信片</small></span>›</button>`
+ const title=shownCard.title||'今天的明信片',text=shownCard.body||'点开看大图'
+ return `<button class="lc-mailbox" data-lc="post"><span class="lc-post-copy"><b>${Ink.i('mail',22)} ${esc(clipText(title,25))}</b>
+ <small>${esc(clipText(text,52))}</small></span>${shownCard.photo?'<img class="lc-thumb" alt="今日照片" src="'+esc(shownCard.photo)+'">':'<strong>›</strong>'}</button>`
+}
+function coastHandouts(){
+ const count=shownCard?.photo?1:0
+ const owned=gifts.filter(v=>sparkSummary?.wallet[v.id]).length
+ const items=owned+count
+ if(island){
+  return `<div class="lc-pair"><button data-lc="mail">${Ink.i('mail',30)}<span>${shownCard?'今日来信':'信箱'}<small>${shownCard?'打开明信片':'今天暂无来信'}</small></span></button>
+    <button data-lc="album">${Ink.i('album',30)}<span>${items?items+' 张卡片':'相册'}<small>${items?'翻一翻':'查看收藏'}</small></span></button></div>`
+ }
+ const sub=owned?'已收藏 '+owned+' 张卡片':count?'今日照片 · 过零点收起':'查看今日照片与收藏'
+ return coastMailCard()+`<button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span><b>相册</b><small>${sub}</small></span>›</button>`
+}
+function coastHome(){
+ const streak=sparkSummary?.earned
+ const tag=owner?'创作者预览':sparkFailed?'重试签到':streak?'连续 '+streak+' 天':'火花'
+ const points=streak&&!owner?'今天 +'+streak:''
+ const back=selected!==today?'<button class="lc-back" data-lc="today">回今天</button>':''
+ const day=`<div class="lc-daterow"><div><h1>${md(selected)}</h1><small>星期${weekday(selected).slice(-1)}</small>${back}</div><button class="lc-daybonus" data-lc="sparks">${Ink.i('spark',21)}<b>${tag}</b><small>${points}</small> ›</button></div>`
+ const game=released(6)?`<button class="lc-tile lc-diner" data-lc="shop">${Ink.i('shop',34)}<span><b>海风小馆</b><small>打开小店，继续营业</small></span>›</button>`:''
+ return `<section class="lc-page lc-home">${day}${island?'':coastWeek()}
+   <div class="lc-split">${island?coastHandouts()+coastList()+game:coastList()+'<aside>'+coastHandouts()+game+'</aside>'}</div>
+  </section>`
+}
+function mailPage(){
+ return `<section class="lc-page lc-collection"><h1>信箱</h1><p class="lc-instruction">${md(today)} · 收到的明信片可以在今天反复打开。</p>
+  ${shownCard?coastMailCard():'<div class="lc-quiet">'+Ink.i('mail',52)+'<h2>今天没有明信片</h2><p>有新卡片时，打开日历就会看到。</p></div>'}
+  ${replyAllowed?'<button class="lc-tile" data-lc="reply">'+Ink.i('note',28)+'<span><b>寄张卡片</b><small>一张照片或一句话，每天一次。</small></span>›</button>':''}
+  <button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span>去相册</span>›</button></section>`
+}
+function albumPage(){
+ const art=giftList(true)
+ return `<section class="lc-page lc-collection"><h1>相册</h1>
+  ${shownCard?.photo?'<p class="lc-instruction">今天的照片 · 新加坡时间零点收起</p><button data-lc="post" class="lc-today-photo"><img alt="今天收到的照片" src="'+esc(shownCard.photo)+'"></button>':''}
+  ${art?'<h2>收藏的风景</h2><div class="lc-catalog">'+art+'</div>':!shownCard?.photo?'<div class="lc-quiet">'+Ink.i('album',54)+'<h2>相册还是空的</h2><p>今天收到的照片和兑换的风景卡会出现在这里。</p></div>':''}
+  <button class="lc-tile" data-lc="gifts">${Ink.i('gifts',28)}<span>${released(5)?'去火花商店':'看看商店预告'}</span>›</button></section>`
+}
+function giftPage(){
+ return `<section class="lc-page lc-collection"><h1>火花商店</h1>
+ <button class="lc-wallet" data-lc="sparks">${sparkIcon} ${owner?'创作者预览':sparkFailed?'重试签到':'可用 '+(sparkSummary?.total??'…')+' 枚'} <span>查看记录 ›</span></button>
+ ${released(5)?'<p class="lc-instruction">'+(shopClosed?'暂停新兑换，已收藏的卡片可以继续保存。':'每张数字卡片可以兑换一次。收藏后随时能在相册里下载。')+'</p><div class="lc-catalog">'+giftList()+'</div>':previewShop()}</section>`
+}
+function paintConnection(){
+ if(!coast)return
+ $('#lcDisconnected').hidden=$('#retry').hidden
+ $('#lcDisconnected').textContent=$('#cloudStatus').textContent+'　重新同步'
+}
+function drawCoast(ms=performance.now(),force=false){
+ if(!coast||document.hidden||$('#ownerContent').hidden)return
+ const visual=$('#lcVisual')
+ if(visual.hidden||!visual.clientWidth||!force&&ms-coastLast<60)return
+ coastLast=ms
+ const info={level:1,streak:sparkSummary?.earned||0,unread:!!shownCard,fresh:!!shownCard?.photo,seed:ordinal(today)}
+ const t=reducedArt.matches?1:(ms/1000)
+ if(island){
+  const map=isleScene.draw(t,coastRoute,info)
+  const token=Object.values(map).join('-')
+  if(token!==isleAnchors){
+   for(const [name,[x,y]] of Object.entries(map)){
+    const pin=$('#lcPins [data-lc="'+name+'"]')
+    if(pin){pin.style.left=x*100+'%';pin.style.top=y*100+'%'}
+   }
+   isleAnchors=token
+  }
+ }else coastScene.draw(t,coastRoute,info)
+}
+function animateScene(ms){
+ coastFrame=0
+ if(!coast||document.hidden||$('#ownerContent').hidden||$('#lcVisual').hidden)return
+ drawCoast(ms)
+ if(!reducedArt.matches)coastFrame=requestAnimationFrame(animateScene)
+}
+function scheduleArt(){
+ if(!coast)return
+ cancelAnimationFrame(coastFrame)
+ coastFrame=requestAnimationFrame(ms=>{drawCoast(ms,true);animateScene(ms)})
+}
+function paintCoast(){
+ if(!coast)return
+ const active=coastRoute,month=active==='calendar',showScene=active==='today'
+ document.body.classList.toggle('lc-island',island)
+ document.body.classList.toggle('lc-month',month)
+ $('#planner').hidden=!month
+ $('#lcMap').hidden=!island;$('#lcSea').hidden=island
+ $('#lcPins').hidden=!island
+ $('#lcVisual').hidden=!showScene;$('#lcHome').hidden=month
+ $('#lcMain').hidden=month
+ $('#lcMonthly').hidden=!month
+ $('#lcSparkCount').textContent=owner?'预览':sparkFailed?'重试':String(sparkSummary?.total??'…')
+ $('#lcSparkBtn').setAttribute('aria-label','火花余额与签到记录')
+ const nav=coastSteps.slice(0,released(6)?6:5).map(([id,txt])=>`<button data-lc="${id}" ${active===id?'aria-current="page"':''}>${Ink.i(id,23)}<b>${txt}</b></button>`).join('')
+ if(navTemplate!==nav){$('#lcNav').innerHTML=nav;navTemplate=nav}
+ if(!month){
+  const out=({today:coastHome,mail:mailPage,gifts:giftPage,album:albumPage})[active]()
+  if(locTemplate!==out){$('#lcHome').innerHTML=out;locTemplate=out}
+ }
+ paintConnection()
+ scheduleArt()
+}
+function openCoast(page){
+ if(!coast)return
+ if(page==='shop'){enterRestaurant();return}
+ coastRoute=page;stamping=false
+ if(page==='calendar'){view='calendar';render()}
+ paintCoast()
+ window.scrollTo({top:0,behavior:'instant'})
+}
+function coastOptions(){
+ const places=[
+  ['sparks','spark','火花记录'],
+  ['updates','note','更新小记'],
+  ...(released(6)?[['theme',island?'today':'shop',island?'切换到海岸首页':'切换到小岛首页']]:[]),
+  ['settings','calendar','日历设置与备份'],
+  ...(owner?[['studio','maker','返回创作室']]:[]),
+  ['exit','person','退出登录']
+ ]
+ openBox('Liam Calendar','<div class="lc-archive">'+places.map(([id,img,word])=>'<button data-choice="'+id+'">'+Ink.i(img,26)+'<span><b>'+word+'</b></span>›</button>').join('')+'</div>')
+ for(const button of modal.querySelectorAll('[data-choice]'))button.onclick=()=>{
+  const choice=button.dataset.choice
+  if(choice==='updates')showUpdates()
+  else if(choice==='settings')settings()
+  else if(choice==='sparks')sparkDetails()
+  else if(choice==='studio')$('#studioLink').click()
+  else if(choice==='exit')$('#logOut').click()
+  else if(choice==='theme'){
+   island=!island;try{localStorage.setItem(themeKey,island?'isle':'coast')}catch{}
+   modal.close();openCoast('today')
+  }
+ }
+}
+function coastEvent(event){
+ const btn=event.target.closest('button');if(!btn)return
+ if(btn.dataset.gift){giftView(btn.dataset.gift);return}
+ const actionName=btn.dataset.lc,val=btn.dataset.val
+ switch(actionName){
+  case 'account':coastOptions();break
+  case 'today':go(today);openCoast('today');break
+  case 'choose':go(val);break
+  case 'new':openEditor(null,selected);break
+  case 'edit':openEditor(val);break
+  case 'post':showLetter();break
+  case 'reply':reply();break
+  case 'sparks':sparkDetails();break
+  case 'refresh':syncGuest().then(attend);collectSpark(true);break
+  case 'search':action('search');break
+  case 'calendar':case 'list':if(coastRoute==='calendar')action(actionName);else openCoast('calendar');break
+  case 'mail':case 'album':case 'gifts':case 'shop':openCoast(actionName);break
+ }
+}
+function updateCoast(){
+ if(!released(4)||manager)return
+ let preference=''
+ try{preference=localStorage.getItem(themeKey)||''}catch{}
+ island=released(6)&&preference!=='coast'
+ if(coast){paintCoast();return}
+ coast=document.createElement('div')
+ coast.id='lcRoot'
+ const pins=coastSteps.slice(1).map(([id,label])=>'<button data-lc="'+id+'">'+label+'</button>').join('')
+ coast.innerHTML=`<header class="lc-header"><div class="lc-cap"><button class="lc-brand" data-lc="today">${Ink.i('today',32)}<span>Liam <strong>Calendar</strong></span></button>
+ <div><button id="lcSparkBtn" data-lc="sparks">${sparkIcon}<b id="lcSparkCount"></b></button><button class="lc-account" data-lc="account" aria-label="账户与设置">${Ink.i('maker',28)}</button></div></div>
+ <nav id="lcNav" aria-label="主要功能"></nav></header>
+ <button id="lcDisconnected" data-lc="refresh" hidden></button>
+ <div id="lcMain"><div id="lcVisual"><canvas id="lcSea" aria-label="灯塔前驶过一列海边电车"></canvas><canvas id="lcMap" aria-label="海岛地图"></canvas><div id="lcPins">${pins}</div></div><main id="lcHome"></main></div>
+ <div id="lcMonthly"><button data-lc="calendar">${Ink.i('calendar',21)}月历</button><button data-lc="list">日程清单</button><button data-lc="search">搜索</button><button class="lc-add" data-lc="new">＋ 新建</button></div>`
+ $('#planner').before(coast);coast.addEventListener('click',coastEvent)
+ document.body.classList.add('lc-ready')
+ coastScene=makeCoast($('#lcSea'));isleScene=makeIsle($('#lcMap'))
+ window.addEventListener('resize',scheduleArt)
+ document.addEventListener('visibilitychange',scheduleArt)
+ reducedArt.addEventListener?.('change',scheduleArt)
+ paintCoast()
+}
+
+const manager=editingPlan,planButton=$('#publishPlan')
+let shared=blank(),planRev='',inFlight=false,cardRev='',shownCard=null,loaded=false,replyAllowed=false
+const timeFormatSG=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit'})
+const inboxDayId=day=>'ca1e0000-0000-4000-8000-0000000'+ordinal(day)
+function markStatus(msg){$('#cloudStatus').textContent=msg;paintConnection()}
 function setClock(){
  const d=sgDay()
- if(d!==today){if(selected===today)selected=d;today=d;clearLetter();render();syncGuest()}
- $('#sgtime').textContent='新加坡时间　'+md(today)+'　'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit'}).format(new Date())+'　SGT'
+ if(d!==today){
+  if(selected===today)selected=d
+  today=d;clearLetter();render();featureDayChanged();refreshShares()
+  syncGuest()
+ }
+ $('#sgtime').textContent='新加坡时间　'+md(today)+'　'+timeFormatSG.format(sgMs())+'　SGT'
+ releaseTick()
+ if(checked&&!manager&&!owner&&observed>=2&&!sparkSummary&&!sparkLoading&&!sparkAttempt&&!document.hidden)collectSpark()
 }
 function clearLetter(){
- $('#mail').hidden=true;shownCard=null;cardRev=''
+ $('#mail').hidden=true;shownCard=null;cardRev='';deferCard=false
  if($('#post')){modal.close();modal.innerHTML=''}
+ paintCoast()
 }
 function showLetter(){
  if(!shownCard||sgDay()!==shownCard.day)return
- openBox('今日来信',messageCard(shownCard)+'<div class="footerBtns"><button class="soft" id="answer">写回信</button><button class="primary" data-act="close">收好这封信</button></div>')
- $('#answer').hidden=owner;$('#answer').onclick=reply
+ deferCard=false
+ const option=replyAllowed&&!owner?'<button type="button" class="soft" id="answer">寄张卡片</button>':''
+ openBox(shownCard.photo?'今日明信片':'今日来信',messageCard(shownCard)+
+  '<div class="lc-receipt"><small>今天可重看 · 新加坡时间零点收起</small><div>'+option+'<button class="primary" id="keepCard" data-act="close">收好</button></div></div>')
+ if($('#answer'))$('#answer').onclick=reply
 }
 async function syncGuest(){
  if(manager||inFlight||document.hidden)return
  inFlight=true
- try{
  const root='channels/'+channel+'/',day=sgDay()
- const plan=(await database(root+'plan')).value
- if((plan?.rev||'')!==planRev){
-  shared=plan?validate({...blank(),...plan}):blank()
-  planRev=plan?.rev||'';render()
- }
- $('#retry').hidden=true;$('#replyLink').hidden=owner
- $('#inviteTag').textContent=owner?'创作者预览':'Liam 的日历'
- markStatus(owner?'预览中 · 个人改动不会发布':'已同步 · 个人日程仅保存在本机')
- const path=root+'letters/'+day
- let rev
- try{rev=(await database(path+'/rev')).value}
- catch(e){if(e.denied){clearLetter();return}throw e}
- if(!rev||sgDay()!==day)clearLetter()
- else if(rev!==cardRev){
-   const c=(await database(path)).value
-   clearLetter()
-   if(c&&c.day===sgDay()&&c.rev===rev&&c.published===1){
-    shownCard=c;cardRev=rev;$('#mail').hidden=false
-    if(!modal.open&&!document.activeElement.matches('input,textarea')&&!document.hidden)showLetter()
+ try{
+  async function syncPlan(){
+   const plan=(await database(root+'plan')).value
+   if((plan?.rev||'')!==planRev){
+    shared=plan?validate({...blank(),...plan}):blank()
+    planRev=plan?.rev||'';render()
    }
+  }
+  async function syncPost(){
+   const path=root+'letters/'+day
+   let rev
+   try{rev=(await database(path+'/rev')).value}
+   catch(e){if(e.denied){clearLetter();return}throw e}
+   if(!rev||sgDay()!==day){if(cardRev)clearLetter();return}
+   if(rev===cardRev)return
+   const c=(await database(path)).value
+   const reopen=!!(modal.open&&$('#post'))
+   if(cardRev&&!reopen)clearLetter()
+   if(!c||c.day!==sgDay()||c.rev!==rev||c.published!==1||sgMs()<c.opens||sgMs()>=c.closes){clearLetter();return}
+   shownCard=c;cardRev=rev;$('#mail').hidden=false;$('#mail').textContent=c.photo?'今日明信片':'今日来信'
+   paintCoast()
+   if(reopen||okToInterrupt())showLetter()
+   else deferCard=true
+  }
+  async function syncOptions(){
+   const [replyData,storeData]=await Promise.all([
+    owner?null:database(root+'replyOpen').catch(()=>null),
+    released(5)?database(root+'shopClosed').catch(()=>({value:true})):null
+   ])
+   const open=!!(replyData?.value===true&&!owner)
+   const changed=replyAllowed!==open
+   replyAllowed=open
+   $('#replyLink').hidden=!open;$('#replyLink').textContent='寄张卡片'
+   shopClosed=storeData?.value===true
+   if(changed&&modal.open&&$('#post'))showLetter()
+   paintCoast()
+  }
+  const results=await Promise.allSettled([syncPost(),syncPlan(),syncOptions()])
+  for(const result of results)if(result.status==='rejected')throw result.reason
+  $('#retry').hidden=true;$('#inviteTag').textContent=owner?'创作者预览':'Liam 的日历'
+  markStatus(owner?'创作者预览 · 个人改动不会发布':shareReady()?'已同步 · 只分享你选中的安排':'已同步 · 个人日程仅保存在本机')
+ }catch(e){
+  if(e.denied){
+   clearLetter();shared=blank();planRev='';replyAllowed=false;$('#replyLink').hidden=true;render()
+  }
+  markStatus(e.denied?'当前会话无法访问日历，请重新登录。':'同步中断，仍可使用个人日历。')
+  $('#retry').hidden=false
+ }finally{
+  inFlight=false
+  if(day!==sgDay())setTimeout(syncGuest,20)
  }
- }catch(e){clearLetter();if(e.denied){shared=blank();planRev='';render();$('#replyLink').hidden=true}
-  markStatus(e.denied?'当前会话无法访问日历，请重新登录。':'同步中断，仍可使用个人日历。');$('#retry').hidden=false}
- finally{inFlight=false}
 }
 function reply(){
- if(owner||manager)return
- openBox('写回信',`<form id="replyForm"><label>署名（选填）<input name="name" maxlength="40" placeholder="怎么称呼你"></label>
+ if(owner||manager||!replyAllowed)return
+ openBox('寄张卡片',`<form id="replyForm"><label>署名（选填）<input name="name" maxlength="40" placeholder="怎么称呼你"></label>
  <label>想说的话<textarea name="text" rows="5" maxlength="2500" placeholder="写下今天想分享的事…"></textarea></label>
  <label>附一张照片（选填）<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
- <p class="hint">文字或照片至少选一项。照片会压缩。只有创作者能查看，内容会保存在 Google Firebase 和创作者的私有 GitHub 仓库。</p><p class="replyStatus" role="status"></p>
+ <p class="hint">每天最多寄一次，文字或照片任选。照片会压缩。只有创作者能查看，内容会保存在 Google Firebase 和创作者的私有 GitHub 仓库。</p><p class="replyStatus" role="status"></p>
  <div class="footerBtns"><button type="button" class="soft" data-act="close">取消</button><button class="primary">寄出</button></div></form>`)
- const form=$('#replyForm'),status=$('.replyStatus'),button=form.querySelector('.primary'),messageID=crypto.randomUUID()
+ const form=$('#replyForm'),status=$('.replyStatus'),button=form.querySelector('.primary'),messageID=inboxDayId(sgDay())
  form.onsubmit=async e=>{
   e.preventDefault();button.disabled=true;status.textContent='正在寄出…'
   try{
    const f=form.elements,photo=await asPhoto(f.photo.files[0]),text=f.text.value.trim()
    if(!photo&&!text){status.textContent='请写些文字或选择照片。';return}
+   if(!replyAllowed||messageID!==inboxDayId(sgDay())){status.textContent='可寄送时间有变化，请重新打开。';return}
    await database('inbox/'+channel+'/'+messageID,{method:'PUT',value:{name:f.namedItem('name').value.trim(),time:{'.sv':'timestamp'},text,photo},timeout:45000})
-   if(form.isConnected)modal.close();toast('回信已送达创作者的私密收件箱。')
-  }catch(err){status.textContent=err.message.startsWith('请选')||err.message.startsWith('图片')?err.message:'未能确认投递，请检查网络，内容已保留。'}
+   if(form.isConnected)modal.close();toast('卡片已送达。')
+  }catch(err){status.textContent=err.denied?'每天限寄一次，今天可能已寄过，或收件箱已关闭。':err.message.startsWith('请选')||err.message.startsWith('图片')?err.message:'未能确认投递，请检查网络，内容已保留。'}
   finally{button.disabled=false}
  }
 }
@@ -479,10 +1180,10 @@ if(manager){
  window.addEventListener('beforeunload',e=>{if(changedPlan){e.preventDefault();e.returnValue=''}})
 }else{
  render()
- markStatus('正在同步日历…');setTimeout(syncGuest,0)
+ markStatus('正在同步日历…');setTimeout(setupUpdates,0)
  setInterval(syncGuest,45000)
  window.addEventListener('online',syncGuest)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){setClock();syncGuest()}})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){setClock();syncGuest().then(attend)}})
 }
 window.addEventListener('hashchange',()=>location.reload())
 setClock();setInterval(setClock,2000)
