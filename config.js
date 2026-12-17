@@ -9,17 +9,30 @@ const sgDay=()=>sgFormat.format(sgMs())
 const liveEdition=()=>editions.filter(e=>sgMs()>=e.stamp).at(-1)||editions[0]
 const released=id=>liveEdition().id>=id
 const shareReady=()=>released(4)
-async function checkWallClock(){
+let clockTask=0,clockRetry=0
+async function checkWallClock(retry=false){
  // Use only the date from this site's own HTTPS response. Database rules
  // independently check every private read and every timed write.
+ const task=++clockTask,timeout=retry?9500:3600
+ clearTimeout(clockRetry)
  try{
   const start=Date.now()
-  const result=await fetch('./index.html',{method:'HEAD',cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(3600)})
-  const date=Date.parse(result.headers.get('Date')),end=Date.now()
-  if(result.ok&&Number.isFinite(date)&&end-start<3500)sgOffset=Math.round(date+500-(start+end)/2)
+  const result=await fetch('./index.html',{method:'HEAD',cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(timeout)})
+  const date=Date.parse(result.headers.get('Date')),end=Date.now(),elapsed=end-start
+  if(task===clockTask&&result.ok&&Number.isFinite(date)&&elapsed>=0&&elapsed<=timeout){
+   const drift=date+500-(start+end)/2
+   // Avoid moving an accurate device clock forward by the time spent
+   // negotiating a connection. The HTTP Date header has one-second precision.
+   sgOffset=Math.abs(drift)<=elapsed/2+500?0:Math.round(drift)
+   return true
+  }
  }catch{}
+ // A slow first response should never delay login for a second timeout.
+ if(!retry&&task===clockTask)clockRetry=setTimeout(()=>{if(!document.hidden)checkWallClock(true)},5500)
+ return false
 }
 const initialClock=checkWallClock()
+window.addEventListener('online',()=>{if(!document.hidden)checkWallClock()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkWallClock()})
 setInterval(()=>{if(!document.hidden)checkWallClock()},30*60*1000)
 async function requestDB(path,{method='GET',value,token,headers={},timeout=18000}={}){

@@ -932,3 +932,15 @@ body.lc-island{--ink:#163937;--green:#087658;--paper:#ebf5e4;--muted:#456860;--l
 .lc-playing .kg-app .kg-modal{max-width:min(94vw,440px)}
 .lc-playing .kg-app .kg-item b{min-width:52px}
 .lc-playing .kg-app button:disabled{opacity:1}
+
+/* Use compact variants for the entry, thumbnails and small screens.
+   Only the calendar panorama needs a wide or full-resolution sprite sheet. */
+@media screen {
+ :root{--sky:url(./sunny-972.webp);--bloom:url(./spring-972.webp)}
+}
+@media screen and (min-width:961px) and (max-width:1799px) {
+ #scenery{--sky:url(./sunny-1440.webp);--bloom:url(./spring-1440.webp)}
+}
+@media screen and (min-width:1800px) {
+ #scenery{--sky:url(./sunny.webp);--bloom:url(./spring.webp)}
+}
