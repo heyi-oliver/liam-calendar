@@ -454,7 +454,7 @@ async function enterRestaurant(){
  }
  try{
   const [{mountKitchen,restoreKitchen},remoteSave]=await Promise.all([
-   import('./kitchen.js?v=cb7eff485e4b'),
+   import('./kitchen.js?v=423cfaadae7c'),
    remote?database(path,{headers:{'X-Firebase-ETag':'true'}}).catch(()=>null):Promise.resolve(null)
   ])
   if(remote&&(!remoteSave||remoteSave.value&&!remoteSave.tag))remote=false
@@ -473,7 +473,7 @@ async function enterRestaurant(){
   }
   root.hidden=true;document.body.append(host);document.body.classList.add('lc-playing')
   window.scrollTo(0,0)
-  mountKitchen(host,{slot:localSlot,onSave:save,initial,onExit:leave})
+  mountKitchen(host,{slot:localSlot,onSave:owner?null:save,initial,onExit:leave,practice:owner})
   if(!owner&&!remote)localOnly('云端暂时未连接，本局只存本机。')
  }catch{
   leave()

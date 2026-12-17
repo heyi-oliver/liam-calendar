@@ -611,6 +611,46 @@ body{font-size:16px}
 .kg-app .kg-kmenu{font-size:12px;font-weight:650;color:#3c6277;text-align:center;padding:12px 2px 0}
 @media(pointer:coarse),(max-width:550px){.kg-app .kg-kmenu{display:none}}
 
+/* Short, repeatable scenarios for the owner and the portable trial. */
+.kg-app .kg-trial{width:auto;padding:0 13px;gap:0;font-weight:800;font-size:14px;background:#ffe293}
+.kg-app .kg-trial:hover{background:#ffedb7}
+.kg-app .kg-scene{display:grid;grid-template-columns:34px 1fr 14px;align-items:center;gap:11px;width:100%;min-height:98px;padding:14px 10px;margin:12px 0 0;text-align:left;background:#f0f8fe;border:1.5px solid #a6c9de;box-shadow:0 3px #d4e5ed;border-radius:12px}
+.kg-app .kg-scene[data-v=lunch]{background:#fff4d6;border-color:#dab571;box-shadow:0 3px #efd79a}
+.kg-app .kg-scene strong{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:17px;gap:2px}
+.kg-app .kg-scene small{font-size:12px;font-weight:700;color:#326177}
+.kg-app .kg-scene span span{display:block;font-size:13.5px;line-height:1.55;color:#35566e;font-weight:500;margin-top:4px;white-space:normal}
+.kg-app .kg-scene i{font:700 23px/1.2 system-ui;color:#395f75}
+.kg-app .kg-tryintro{font-size:14px}
+@media(max-width:880px){.kg-app .kg-trial{font-size:13px;padding:0 10px}}
+@media(max-width:386px){.kg-app .kg-trial span{display:none}.kg-app .kg-scene{gap:7px;padding:10px 6px;grid-template-columns:30px 1fr 11px}}
+@media(max-width:347px){.kg-app .kg-logo .pixel{display:none}.kg-app .kg-top nav{gap:6px}}
+@media(max-height:535px) and (min-aspect-ratio:13/10){.kg-app .kg-trial{font-size:12px;padding:0;width:33px}.kg-app .kg-trial span{display:none}}
+/* Keep both hands and the till within a compact phone screen. */
+@media(max-height:535px) and (min-aspect-ratio:13/10) and (max-width:760px){
+ .kg-app .kg-score{padding:0;gap:6px;font-size:11px}
+ .kg-app .kg-score>span{gap:3px}
+ .kg-app .kg-score .kg-money .pixel{width:20px;height:20px}
+ .kg-app .kg-score .kg-money b{font-size:15px}
+ .kg-app .kg-logs{padding:5px 7px}
+ .kg-app .kg-size{display:none}
+ .kg-app .kg-method{display:none}
+ .kg-app .kg-console{justify-content:space-around}
+}
+@media(max-width:380px) and (max-height:634px) and (orientation:portrait){
+ .kg-app .kg-container{padding-top:5px}
+ .kg-app .kg-top{margin-bottom:7px}
+ .kg-app .kg-score{height:37px}
+ .kg-app .kg-stage{width:min(100%,max(200px,calc((100svh - 307px) * 224 / var(--kg-h))))}
+ .kg-app .kg-hint{min-height:62px;padding:7px 0 3px;gap:5px}
+ .kg-app .kg-console{padding:5px 3px 4px}
+ .kg-app .kg-joystick{width:70px;height:70px}
+ .kg-app .kg-special{width:57px;height:57px;gap:0;font-size:12px}
+ .kg-app .kg-method{font-size:10.5px}
+}
+@container (max-width: 330px){
+ .kg-app .kg-pop.coin,.kg-app .kg-pop.perfect{font-size:13px}
+}
+
 /* Shared postcard, release stamp and shop components */
 .pixel{image-rendering:pixelated;object-fit:contain;flex:none;vertical-align:middle}
 #modal:has(.lc-post){width:min(530px,94vw)}

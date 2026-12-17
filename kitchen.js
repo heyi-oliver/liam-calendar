@@ -460,6 +460,47 @@ const KitchenWorld=(()=>{
 })()
 if(typeof module!=='undefined'&&module.exports)module.exports=KitchenWorld
 
+/* A practice world lives in memory only. Its controls, timing, prices and
+   navigation are the same ones used in an ordinary shift. */
+const kitchenPractice=G=>{
+ const scenes=[
+  {key:'first',title:'第一笔店款',icon:'coin',label:'2 桌 · 47 枚',
+   info:'第一桌结了账。先雇人、换锅，还是攒到 58 枚添两桌？'},
+  {key:'lunch',title:'渡口午市',icon:'dish',label:'6 桌 · 3 名伙计',
+   info:'你手上有份蛋炒饭。2 号桌和门口的船客都在等，先给谁？'}
+ ]
+ function begin(key){
+  if(!scenes.some(scene=>scene.key===key))return null
+  const g=G.newShop()
+  g.started=true
+  if(key==='first'){
+   // A quick basil order with a perfect toss, just as the first guest leaves.
+   Object.assign(g,{clock:11.23,coins:47,earned:29,orders:1,perfect:1,chain:1,best:1})
+   Object.assign(g.hero,{p:G.spot(0),f:-1})
+   Object.assign(g.tables[0],{s:'exit',t:.13,quality:7,tip:5})
+   Object.assign(g.tables[1],{s:'wait',t:7.62})
+   g.history.push({n:1,d:0,total:29,extra:12})
+   return g
+  }
+  Object.assign(g,{clock:312,coins:654,earned:636,orders:26,perfect:6,cleaned:23,chain:2,best:6,serial:25})
+  for(const id of ['floor','floor','chef','cleaner','waiter','wok','machine','shoes'])G.buy(g,id)
+  Object.assign(g.hero,{p:[112,86],f:2,hand:{dish:1,raw:false,quality:0}})
+  Object.assign(g.ferry,{number:5,docked:5,left:G.ferryTime,gap:0,total:3,best:2})
+  for(const [i,s] of ['wait','wait','eat','ask','dirty','pay'].entries()){
+   Object.assign(g.tables[i],{s,t:[1,8,2,1,1,2][i],n:23+i,dish:[0,1,1,0,1,0][i],tip:s==='pay'?5:0})
+  }
+  for(const a of g.crew){
+   a.done={chef:14,cleaner:34,waiter:28}[a.role]
+   if(a.role==='cleaner')a.p=[85,161]
+   if(a.role==='waiter')a.p=[143,168]
+  }
+  g.history.push({n:5,d:0,total:27,extra:5},{n:4,d:1,total:26,extra:5})
+  return g
+ }
+ return {scenes,begin}
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=kitchenPractice
+
 /* Original pixel scene. A single depth-sorted floor is shared by the shopkeeper,
    diners and staff. HTML labels are a read-only overlay, never task buttons. */
 function renderKitchen(canvas,stage,overlay,getModel,reduced){
@@ -705,7 +746,8 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
  function passenger(layers){
   const f=g.ferry
   if(!f.left)return
-  const y=h-21+Math.max(0,1-(G.ferryTime-f.left))*28,x=129
+  const entering=f.docked===f.number?0:Math.max(0,1-(G.ferryTime-f.left))
+  const y=h-21+entering*28,x=129
   layers.push([y,()=>{
    actor(x,y,3+f.number+f.sent,y>h-21,-1)
    bevel(x+4,y-8,7,9,'#477bb3','#345787','#fffab2')
@@ -830,7 +872,9 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
   }
  }
  function draw(now,input){
-  g=getModel();clock=now
+  const model=getModel()
+  if(g!==model){previousPerfect=model.perfect;flipAt=-1}
+  g=model;clock=now
   const t=reduced()?1:now
   const key=[g.lv.floor,g.lv.machine,g.lv.wok,g.lv.chef].join('/')
   if(key!==layout){
@@ -886,8 +930,12 @@ function renderKitchen(canvas,stage,overlay,getModel,reduced){
  return {draw}
 }
 
-function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial='',onSave=null}={}){
+function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial='',onSave=null,practice=false}={}){
  const G=KitchenWorld,icon=Ink.i,media=matchMedia('(prefers-reduced-motion: reduce)'),reduce=()=>media.matches
+ // Only the standalone kitchen and the creator's local preview can offer
+ // practice. No scenario state is ever passed to a persistent save callback.
+ const lessons=practice&&!onSave?kitchenPractice(G):null
+ let home=null,scene=null,waitingForMove=false
  let available=true
  function stored(k){try{return localStorage.getItem(k)||''}catch{available=false;return ''}}
  function write(k,v){try{localStorage.setItem(k,v)}catch{available=false}}
@@ -912,7 +960,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   <header class="kg-top">
    <div class="kg-logo">${onExit?tool('exit','回到日历'):icon('shop',40)}
    <div><strong>海风小馆</strong><small>LIAM’S KITCHEN</small></div></div>
-   <nav>${tool('help','玩法说明')}${tool('sound','声音',muted?'silent':'sound')}${tool('pause','暂停与存档')}</nav>
+   <nav>${lessons?'<button type="button" class="kg-icon kg-trial" data-k="trials" title="试玩场景 (T)" aria-label="试玩场景" aria-haspopup="dialog"><span>试玩</span>场景</button>':''}${tool('help','玩法说明')}${tool('sound','声音',muted?'silent':'sound')}${tool('pause','暂停与存档')}</nav>
   </header>
   <main class="kg-main">
    <div class="kg-game">
@@ -955,6 +1003,10 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  let toastTimer=0,lastHint='',currentModal='',saved=''
  function toast(s){clearTimeout(toastTimer);$('.kg-toast').textContent=s;$('.kg-toast').hidden=false;toastTimer=setTimeout(()=>{$('.kg-toast').hidden=true},1900)}
  function save(force=false){
+  if(scene){
+   $('.kg-savelabel').textContent='场景只供试玩 · 离开后回到原店'
+   return
+  }
   if(!force&&time-savedAt<1.25)return
   const data=JSON.stringify(g)
   if(data===saved&&!force)return
@@ -1039,6 +1091,12 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   const waiting=g.tables.find(b=>b.s==='ask'),pay=g.tables.find(b=>b.s==='pay'),clean=g.tables.find(b=>['sweep','dirty'].includes(b.s))
   const boat=G.shipDish(g),takeaway=boat>=0,forDock=carry&&!carry.raw&&boat===carry.dish
   const where=d=>d?'右侧蛋炒料':'左侧打抛料'
+  if(waitingForMove){
+   if(scene.key==='first')return [
+    '第一笔店款 · '+g.coins+' 枚',
+    g.paid?'2 号桌在等蛋炒饭。迈步后开始计时。':'先走去备料，或先开经营菜单选人、选锅。迈步后开始计时。','coin']
+   return ['手里有一份蛋炒饭','2 号桌和下方船客都想要。迈步后轮船才开始倒计时。','dish']
+  }
   if(!g.started)return ['红帽子是你，先去左边拿打抛料','走到绿色配料台前停一下，食材会拿在手里。','maker']
   if(atPan())return [G.sweet(g)?'现在颠锅！多赚 7 枚':'等指针滑进绿色，再颠锅','按空格或右手圆键。也可以离开，锅会自己炒好。','dish']
   if(carry){
@@ -1075,7 +1133,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
    lastHint=title+copy
    $('.kg-lead').textContent=title;$('.kg-status').textContent=copy;$('.kg-carry').innerHTML=icon(ico,28)
   }
-  $('.kg-drop').hidden=!a.hand
+  $('.kg-drop').hidden=!a.hand||waitingForMove
   const heat=atPan(),ready=heat&&G.sweet(g),key=[g.orders,g.lv.floor,heat,ready,g.cool>0].join(',')
   if(key!==lastUI){
    $('.kg-sales').textContent=g.orders;$('.kg-size').textContent='Lv.'+(1+g.lv.floor)+' · '+g.tables.length+' 桌'
@@ -1098,6 +1156,14 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  function animate(ms){
   if(destroyed)return
   let delta=!last||hold()?0:Math.min(.12,(ms-last)/1000);last=ms
+  if(waitingForMove){
+   if(!input.dx&&!input.dy&&!input.path.length){
+    input.fire=input.drop=false
+    frame=requestAnimationFrame(animate)
+    return
+   }
+   waitingForMove=false
+  }
   if(delta>0){
    time+=delta
    while(delta>0){
@@ -1123,7 +1189,18 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  function open(type){
   paused=true;currentModal=type;resetInput();save(true)
   let name='店铺暂歇',body=''
-  if(type==='help'){
+  if(type==='trials'&&lessons){
+   name='试玩场景'
+   const rows=lessons.scenes.map(s=>
+    '<button type="button" class="kg-scene" data-k="start-scene" data-v="'+s.key+'">'+icon(s.icon,32)+
+    '<span><strong>'+s.title+'<small>'+s.label+'</small></strong><span>'+s.info+'</span></span><i aria-hidden="true">›</i></button>').join('')
+   body='<p class="kg-tryintro">小店会暂停，回来后接着玩。每次选场景都从同一刻开始，迈步后才计时。</p>'+rows+
+    (scene?primary('go-home','回我的小店 · '+home.coins+' 枚'):primary('resume','继续经营我的小店'))
+  }else if(type==='pause'&&scene){
+   name='试玩 · '+scene.title
+   body='<p>这一局只供试玩，离开时不存档。自己的小店停在原处。</p>'+
+    primary('resume','继续试玩')+'<div class="kg-saveactions"><button data-k="start-scene" data-v="'+scene.key+'">重试这局</button><button data-k="trials">换个场景</button></div>'+primary('go-home','回我的小店')
+  }else if(type==='help'){
    name='怎么开店'
    body=`<div class="kg-guide">
     <p>${icon('maker',25)}<span><b>走到跟前，停一下</b>用方向键、WASD 或摇杆走路。点地面也能指定落脚点。移动中按空格或右侧圆键冲刺。</span></p>
@@ -1154,11 +1231,29 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   $('.kg-modhead b').textContent=name;$('.kg-modbody').innerHTML=body
   if(!dialog.open)dialog.showModal()
   $('.kg-modbody').scrollTop=0
+  if(type==='trials')$('.kg-scene')?.focus({preventScroll:true})
  }
  let pending=null
  function replaceWorld(world){
   g=world;selected='crew';lastBench=lastCost=lastUI=lastHint='';pending=null
   close();save(true);redraw()
+ }
+ function setScene(key){
+  if(!lessons)return
+  const next=lessons.scenes.find(s=>s.key===key)
+  if((key&&!next)||(!key&&!home))return
+  if(next&&!home){save(true);home=g}
+  const world=next?lessons.begin(key):home
+  if(!next)home=null
+  scene=next||null
+  waitingForMove=!!next
+  $('.kg-logo small').textContent=scene?'试玩 · '+scene.title:'LIAM’S KITCHEN'
+  const secondary=$('.kg-mobilebar button:last-child')
+  secondary.textContent=scene?'回小店':'存档'
+  secondary.dataset.k=scene?'go-home':'pause'
+  $('.kg-fx').replaceChildren()
+  $('.kg-toast').hidden=true
+  replaceWorld(world)
  }
  const controller=new AbortController()
  const listen=(node,evt,fn,options={})=>node.addEventListener(evt,fn,{...options,signal:controller.signal})
@@ -1166,7 +1261,7 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  listen(dialog,'click',ev=>{if(ev.target===dialog)close()})
  listen($('.kg-file'),'change',async ev=>{
   const file=ev.target.files[0];ev.target.value=''
-  if(!file)return
+  if(!file||scene)return
   try{
    pending=file.size<18000?G.restore(await file.text()):null
    if(!pending)throw Error()
@@ -1193,8 +1288,12 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
  listen(host,'click',ev=>{
   const btn=ev.target.closest('[data-k]');if(!btn||!host.contains(btn))return
   const {k,v}=btn.dataset
+  if(scene&&['read','reset','erase','export','accept'].includes(k))return
   if(!['resume','read','action'].includes(k))wakeAudio()
   switch(k){
+   case 'trials':if(lessons)open('trials');break
+   case 'start-scene':setScene(v);break
+   case 'go-home':setScene();break
    case 'exit':destroy();if(onExit)onExit();return
    case 'sound':
     muted=!muted;write(slot+'.sound',muted?'off':'on')
@@ -1230,6 +1329,18 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   next?.scrollIntoView({block:'nearest'})
  }
  function shopKeys(e){
+  if(currentModal==='trials'){
+   const items=Array.from(dialog.querySelectorAll('.kg-scene,.kg-primary'))
+   const step=['ArrowDown','KeyS'].includes(e.code)?1:['ArrowUp','KeyW'].includes(e.code)?-1:0
+   if(step||e.code==='KeyT'){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!e.repeat){
+     if(step)items[(items.indexOf(document.activeElement)+step+items.length)%items.length]?.focus()
+     else close()
+    }
+   }
+   return
+  }
   if(currentModal!=='shop')return
   const key=e.code
   const tabs=Array.from(dialog.querySelectorAll('[data-k=tab]'))
@@ -1257,6 +1368,11 @@ function mountKitchen(host,{slot='kaprao.walk.preview.v8',onExit=null,initial=''
   if(e.altKey||e.metaKey||e.ctrlKey||destroyed)return
   const code=e.code
   if(dialog.open){shopKeys(e);return}
+  if(code==='KeyT'&&lessons){
+   e.stopImmediatePropagation();e.preventDefault()
+   if(!e.repeat)open('trials')
+   return
+  }
   if(!Object.hasOwn(dirs,code)&&!['Space','KeyQ','Escape','KeyB','KeyP','ShiftLeft','ShiftRight'].includes(code))return
   if(code==='Space'&&e.target.closest?.('button')&&!keys.size)return
   e.stopImmediatePropagation();e.preventDefault()
