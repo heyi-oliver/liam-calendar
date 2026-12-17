@@ -12,7 +12,7 @@
 <script defer src="./config.js?v=8cfc3e495304"></script>
 <script type="module" src="./auth.js?v=59b0ab9a21dc"></script>
 </head>
-<body class="studio" data-app="./studio.js?v=f42e6d463ed4"><main id="loginPanel" class="wrap">
+<body class="studio" data-app="./studio.js?v=aba3f84a51f6"><main id="loginPanel" class="wrap">
  <section class="card" aria-labelledby="entryTitle">
   <div class="entryArt landscape" aria-hidden="true"></div>
   <div class="write entryBody">
@@ -67,8 +67,12 @@
  <section class="card mailbox"><div class="split"><h2>已写的卡片</h2><button class="soft" id="newLetter">＋ 新卡片</button></div><div id="mailList"></div></section>
  <section class="notepad card"><h3>给 Liam 的日历</h3><p>把日历首页发给 Liam。他用预留的邮箱登录后，就能看到共享日程和当天开放的信。</p><p>他的个人日程和便签暂存于他的浏览器。回寄功能默认关闭，可在「更新与试玩」中设置。</p></section>
  </aside></div><section id="studioBoard" class="card mailbox">
- <div class="split"><h2>更新日程</h2><button id="playEarly" type="button" class="soft">试玩海风小馆</button></div>
+ <div class="split"><h2>更新日程</h2><button id="playEarly" type="button" class="soft">试玩原版小馆</button></div>
  <p class="hint">新加坡时间。试玩单独存档，不影响 Liam 的进度。正式站只显示已到时间的功能。</p>
+ <div class="studioToggle">
+  <div><b>海风小馆 · 夜市篇</b><p>创作室试玩，单独存档。可以从两桌开店，也可以直接试一班十二桌的烟火夜。</p></div>
+  <button type="button" id="playMarket" class="soft" style="flex-shrink:0;white-space:nowrap;background:#ffe199;color:#443824">试玩夜市篇</button>
+ </div>
  <details><summary>查看六次更新</summary><div id="studioReleases"></div></details>
  <div class="studioToggle"><div><b>允许 Liam 寄一张卡片</b><p>每天最多一张，文字或照片都可以。关闭后仍能查看收到的卡片。</p></div>
  <label><span id="enableReplyStatus"></span><input type="checkbox" role="switch" aria-label="允许 Liam 每天回寄一张卡片" disabled id="enableReply"></label></div>

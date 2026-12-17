@@ -263,6 +263,30 @@ async function enterRestaurant(){
  }
 }
 
+// Studio preview only. The guest calendar has no loader, launch button or
+// remote save path for this build. Store it separately from the original game.
+async function enterNightMarket(){
+ if(!owner||currentGame)return
+ const host=document.createElement('div'),root=$('#ownerContent'),button=$('#playMarket')
+ host.id='nightPreview'
+ const top=window.scrollY
+ currentGame=host;button.disabled=true
+ const leave=()=>{
+  host.remove();root.hidden=false;currentGame=null
+  button.disabled=false;document.body.classList.remove('lc-playing')
+  window.dispatchEvent(new Event('resize'))
+  window.scrollTo(0,top);button.focus({preventScroll:true})
+ }
+ try{
+  const {mountMarket}=await import('./night.js?v=c3a730980cf9')
+  root.hidden=true;document.body.append(host)
+  document.body.classList.add('lc-playing');window.scrollTo(0,0)
+  mountMarket(host,{slot:'coast.kitchen.creator.night.v9',onExit:leave})
+ }catch{
+  leave();flash('暂时无法打开夜市篇，请联网后重试。')
+ }
+}
+
 // Read-only creator view, separate from the studio's editable plan.
 function setupSharedDays(){
  if(!owner||!shareReady()||$('#sharedDays'))return
@@ -352,6 +376,7 @@ function studioSettings(){
  const chosen=$('#studioReleases')
  chosen.innerHTML=editions.map(item=>`<article class="${released(item.id)?'studio-past':''}"><time>${item.at.slice(5,10).replace('-','/')}　${item.at.slice(11,16)}</time><div><b>v${item.version} · ${esc(item.title)}</b><p>${esc(item.note)}</p></div></article>`).join('')
  $('#playEarly').onclick=enterRestaurant
+ $('#playMarket').onclick=enterNightMarket
  async function option(id,key,inverted=false){
   const path='channels/'+channel+'/'+key,button=$('#'+id)
   const status=$('#'+id+'Status')
