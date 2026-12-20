@@ -12,7 +12,7 @@
 <script defer src="./config.js?v=a3c7cc342a0f"></script>
 <script type="module" src="./auth.js?v=59b0ab9a21dc"></script>
 </head>
-<body class="studio" data-app="./studio.js?v=003aefaec784"><main id="loginPanel" class="wrap">
+<body class="studio" data-app="./studio.js?v=bcb9eb8e4da2"><main id="loginPanel" class="wrap">
  <section class="card" aria-labelledby="entryTitle">
   <div class="entryArt landscape" aria-hidden="true"></div>
   <div class="write entryBody">
@@ -55,6 +55,7 @@
  <div class="picture-box"><label>添张照片 <small>只传照片就能寄出。JPG、PNG 或 WebP，最大 20 MB。</small><input type="file" accept="image/jpeg,image/png,image/webp" id="file"></label>
  <div class="flex" id="picRow" hidden><img alt="照片预览" id="thumb"><button type="button" id="removePic">移除照片</button></div></div>
  <label>留句话 <span class="optional">选填</span><textarea id="bodyText" maxlength="5000" rows="3" placeholder="刚刚看到这片海。"></textarea></label>
+ <label id="skyTextRow" hidden>点烟花时出现的字 <span class="optional">选填</span><input id="skyText" maxlength="16" autocomplete="off" placeholder="留空就只放烟花"><small>仅随当天的卡片开放。点「预览烟花」后，再点一下夜空。</small></label>
  <label>标题 <span class="optional">选填</span><input id="subject" maxlength="60" placeholder="给这张卡片起个名字"></label>
  <details id="moreOptions"><summary>选择信纸或附上链接</summary>
  <fieldset><legend>无照片时的信纸</legend><div id="stationery"></div></fieldset>

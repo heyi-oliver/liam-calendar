@@ -1326,6 +1326,161 @@ function wishLandscape(w,h,day,banner){
  return {sky,front,shore,cx,twinkles}
 }
 
+// Only the authenticated card (or the creator's unsaved draft) supplies
+// the message. Sample the pen strokes once and animate the sparks in place.
+function makeSkywriting(ctx,w,h,shore,text,stage){
+ const strokes={
+  ' ':[16,''],
+  L:[34,'M10 13 C-1 20 -1 7 15 3 C27 -1 29 5 21 14 C15 22 15 38 4 39 C-4 40 3 32 11 34 C18 35 25 43 34 35'],
+  U:[38,'M0 12 C6 2 17 -3 14 6 C10 21 -1 40 11 39 C22 38 31 9 35 2 C29 17 20 45 37 34'],
+  a:[23,'M17 23 C13 13 -1 28 2 37 C5 46 15 30 19 20 C16 28 10 46 23 34'],
+  i:[14,'M8 20 C5 29 -3 47 14 34'],
+  m:[34,'M1 23 C9 11 6 27 1 39 C5 28 15 11 16 23 L11 39 C16 27 24 13 26 23 C26 30 18 47 34 33'],
+  u:[23,'M7 20 C-5 45 5 46 19 20 C16 28 8 48 23 34'],
+  v:[23,'M0 24 Q6 15 6 23 L6 37 Q7 43 13 35 L20 21 C19 15 14 22 19 24 Q21 25 23 24']
+ }
+ const chars=Array.from(text),particles=[],loveDots=[]
+ const glyphs=chars.map(s=>strokes[s])
+ const script=glyphs.every(Boolean)&&typeof document.createElementNS('http://www.w3.org/2000/svg','path').getPointAtLength==='function'
+ let designWidth=0,designHeight=44
+ if(script){
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+  for(const glyph of glyphs){
+   const [advance,d]=glyph
+   if(glyph===strokes.i)loveDots.push(designWidth+11)
+   if(d){
+    p.setAttribute('d',d)
+    const length=p.getTotalLength()
+    for(let a=0;a<=length;a+=1.05){
+     const pos=p.getPointAtLength(a)
+     particles.push([designWidth+pos.x,pos.y])
+    }
+   }
+   designWidth+=advance+1.9
+  }
+ }else{
+  // Other short notes can be set in the studio, including Chinese.
+  const tile=document.createElement('canvas')
+  tile.width=384;tile.height=72
+  const brush=tile.getContext('2d',{willReadFrequently:true})
+  brush.font='bold 48px Georgia, "PingFang SC", sans-serif'
+  const run=brush.measureText(text)
+  const factor=Math.min(1,362/Math.max(1,run.width))
+  brush.scale(factor,factor);brush.fillText(text,6,52)
+  const rgba=brush.getImageData(0,0,tile.width,tile.height).data
+  let left=tile.width,top=tile.height,right=0,bottom=0
+  for(let y=0;y<tile.height;y++)for(let x=0;x<tile.width;x++){
+   if(rgba[4*(y*tile.width+x)+3]<92)continue
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+  }
+  designWidth=Math.max(1,right-left+1);designHeight=Math.max(1,bottom-top+1)
+  for(let y=top;y<=bottom;y+=2)for(let x=left;x<=right;x+=2)
+   if(rgba[4*(y*tile.width+x)+3]>65)particles.push([x-left,y-top])
+ }
+ // Leave the header controls and even the very top of the flag visible.
+ const rect=stage.getBoundingClientRect()
+ const topBar=stage.querySelector('.wishTop'),a=topBar.firstElementChild.getBoundingClientRect(),b=topBar.lastElementChild.getBoundingClientRect()
+ const safeWidth=2*Math.min(rect.left+rect.width/2-a.right,b.left-rect.left-rect.width/2)*w/rect.width-8
+ const safeTop=Math.max(a.bottom,b.bottom)-rect.top
+ const roof=shore-165,below=safeTop*h/rect.height+6
+ const fit=(width,height)=>Math.min(width/designWidth,Math.max(4,height)/designHeight,2.6)
+ const direct=fit(Math.min(w*.84,313,safeWidth),roof-11)
+ const lower=fit(Math.min(w*.84,313),roof-below)
+ const scale=Math.max(direct,lower),start=direct>=lower?11:below
+ const span=Math.round(designWidth*scale),size=Math.round(designHeight*scale)
+ const center=Math.round(start+(roof-start)*.48)
+ const left=Math.round((w-span)/2),top=Math.round(center-size/2)
+ let seed=21211
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+ const positions=new Set(),lights=[]
+ for(const [u,v] of particles){
+  const x=left+Math.round(u*scale),y=top+Math.round(v*scale)
+  if(positions.has(y*w+x))continue
+  positions.add(y*w+x)
+  const f=(x-left)/span
+  lights.push({x,y,f,phase:random()*6.28,delay:f*.72+random()*.10,
+   drift:(random()-.5)*27,fall:13+random()*35,bright:random(),mist:random()})
+ }
+ // A tight line of light with a dim outer glow. All paint is local to
+ // the scene, so the lake reflects the ripples of the lettering too.
+ const shade=ctx.createLinearGradient(0,top-27,0,top+size+27)
+ shade.addColorStop(0,'#0a0a3200');shade.addColorStop(.36,'#0b103696')
+ shade.addColorStop(.64,'#130f3696');shade.addColorStop(1,'#150f3700')
+ const clamp=a=>Math.max(0,Math.min(1,a))
+ const inks=[['#fb5a42','#ffad51','#fff2ad'],['#ec245b','#ff72a3','#fff2d8'],['#e5568f','#ffb696','#fff6b9']]
+ function dot(x,y,len,color,alpha){
+  if(alpha<=.01)return
+  ctx.globalAlpha=clamp(alpha);ctx.fillStyle=color
+  ctx.fillRect(Math.round(x),Math.round(y),len,len)
+ }
+ const width=scale>1.04&&script?2:1
+ return (elapsed,ox,oy,variant)=>{
+  if(elapsed<0||elapsed>=5.5)return
+  const dusk=clamp((elapsed-.12)*2.8)*clamp((5.25-elapsed)*1.32)
+  const time=elapsed-.19
+  const focus=clamp(time/.83)
+  ctx.save()
+  ctx.globalAlpha=dusk;ctx.fillStyle=shade;ctx.fillRect(0,top-28,w,size+56)
+  ctx.globalCompositeOperation='lighter'
+  for(const pt of lights){
+   const {x,y,f,phase,delay,drift,fall,bright,mist}=pt
+   const end=clamp((time-3.35-f*.33-mist*.42)/1.09)
+   const travel=clamp((time-delay)/.49)
+   if(!travel||end>=1)continue
+   const rest=(1-travel)**2.85,drip=end**1.85
+   const tx=x+(ox-x)*rest+drift*drip+Math.sin(phase)*24*rest*(1-rest)
+   const ty=y+(oy-y)*rest+drip*fall-44*rest*(1-rest)
+   const pulse=.81+.19*Math.sin(phase+time*(4.2+mist*5))
+   const opacity=(1-end)*pulse*clamp(travel*3.5)
+   const ruby=f>.344&&f<.533
+   const ink=inks[ruby?1:variant%2?2:0]
+   if(rest>.02){
+    const vx=(ox-x)*rest*.15,vy=(oy-y)*rest*.15
+    for(let k=1;k<=4;k++)dot(tx+vx*k/4,ty+vy*k/4,1,ink[1],opacity*(5-k)*.11)
+   }
+   if(bright<.66||!script){
+    dot(tx-2,ty-2,width+4,ink[0],opacity*(script?.062:.037))
+    dot(tx-1,ty-1,width+2,ink[1],opacity*(script?.17:.08))
+   }
+   if(bright>.92&&pulse>.90){
+    dot(tx-2,ty,1,ink[1],opacity*.81);dot(tx+2,ty,1,ink[1],opacity*.81)
+    dot(tx,ty-2,1,ink[2],opacity*.82);dot(tx,ty+2,1,ink[2],opacity*.82)
+   }
+   if(script&&bright>.69){
+    const k=(time*1.16+phase)%1.9
+    if(k<1)dot(tx+drift*.26*k,ty+fall*.46*k*k,1,ink[1],opacity*(1-k)*.69)
+   }
+   dot(tx,ty,bright<.41?width:1,bright<.64?ink[2]:ink[1],opacity*(script?1.13:.97))
+  }
+  // A small ruby heart is the dot of an i. It lights a beat after the stem.
+  for(const u of loveDots){
+   const phase=time-u/designWidth*.72
+   const fade=clamp((phase-.32)*5)*clamp((4.48-phase)*1.75)
+   if(!fade)continue
+   const x=Math.round(left+scale*u),y=Math.round(top+scale*8+(1-fade)*3)
+   const unit=scale>1.04?1.5:1
+   const sparkle=fade*(.92+.08*Math.sin(time*9))
+   dot(x-4*unit,y-3*unit,Math.round(8*unit),'#ff2558',.14*fade)
+   ctx.globalCompositeOperation='source-over'
+   ctx.globalAlpha=sparkle;ctx.fillStyle='#ff5f9e'
+   for(let j=0;j<5;j++){
+    const a=[2,3,2,1,0][j]
+    ctx.fillRect(Math.round(x-unit*a),Math.round(y+(j-2)*unit),Math.round(unit*(a*2+1)),Math.ceil(unit))
+   }
+   ctx.fillStyle='#301740'
+   ctx.fillRect(x,Math.round(y-2*unit),Math.ceil(unit),Math.ceil(unit))
+   ctx.globalCompositeOperation='lighter'
+   dot(x-unit,y-unit,Math.ceil(unit),'#ffe2aa',sparkle)
+  }
+  if(time>0&&time<1){
+   const x=left+span*focus,y=top+size*.64+Math.cos(time*18)*size*.25
+   const a=clamp((1-time)*4)
+   dot(x-2,y-2,5,'#ff8147',a*.22);dot(x-1,y-1,3,'#fff0a2',a*.7);dot(x,y,1,'#ffffff',a)
+  }
+  ctx.restore()
+ }
+}
+
 // Burst paths are evaluated in elapsed seconds. Dropped frames and a phone
 // waking from sleep cannot accelerate the show or build a queue of launches.
 function wishFireworks(ctx,w,h,shore,cx,mini){
@@ -1476,9 +1631,13 @@ function wishFireworks(ctx,w,h,shore,cx,mini){
   fire(still?t-.79:t,px,py,radius,heart?1:(hue+1)%4,heart?1:hue%2?0:2,still)
  }}
 }
-function paintWish(canvas,mode){
+function paintWish(canvas,mode,signature=''){
  const day=mode==='paper',mini=mode==='banner',quiet=matchMedia('(prefers-reduced-motion: reduce)')
  const output=canvas.getContext('2d',{alpha:false})
+ const full=!day&&!mini,stage=full?canvas.closest('#wishStage'):null
+ const status=stage?.querySelector('.wishWhisper')
+ const message=stage&&typeof signature==='string'?Array.from(signature.trim()).slice(0,16).join(''):''
+ let words,flight=null,count=0
  let width=0,height=0,base,mix,show,reflections,surface,active=true,frame=0,last=0,age=0
  function measure(){
   const w=canvas.clientWidth,h=canvas.clientHeight
@@ -1487,7 +1646,7 @@ function paintWish(canvas,mode){
   const n=day?202:mini?211:Math.max(305,228/aspect)
   const x=Math.round(aspect*n),y=Math.round(n)
   if(width===x&&height===y)return true
-  width=canvas.width=x;height=canvas.height=y
+  width=canvas.width=x;height=canvas.height=y;words=null
   base=wishLandscape(width,height,day,mini)
   const src=document.createElement('canvas');src.width=width;src.height=base.shore
   mix=src.getContext('2d',{alpha:false})
@@ -1518,6 +1677,16 @@ function paintWish(canvas,mode){
    }
    mix.globalAlpha=1
    show.scene(t)
+   if(flight){
+    const elapsed=t-flight.at
+    if(elapsed>=5.5){
+     flight=null
+     if(status)status.textContent=''
+    }else{
+     if(!words)words=makeSkywriting(mix,width,height,shore,message,stage)
+     words(elapsed,flight.x*width,flight.y*height,flight.tone)
+    }
+   }
   }
   mix.drawImage(front,0,0)
   output.drawImage(mix.canvas,0,0)
@@ -1546,7 +1715,9 @@ function paintWish(canvas,mode){
   frame=requestAnimationFrame(tick)
  }
  function restartMotion(){
-  width=0;age=0;resync()
+  width=0;age=0
+  if(flight)flight.at=(quiet.matches?1.57:0)-2
+  resync()
  }
  function resync(){
   if(!active)return
@@ -1557,11 +1728,21 @@ function paintWish(canvas,mode){
  }
  const resize=new ResizeObserver(resync);resize.observe(canvas)
  function send(e){
-  if(!show)return
+  if(!show||!active||document.hidden)return
   const bounds=canvas.getBoundingClientRect()
   const x=e.detail?(e.clientX-bounds.left)/bounds.width*width:width*(.27+Math.random()*.46)
   const y=e.detail?(e.clientY-bounds.top)/bounds.height*height:base.shore*.27
-  show.tap(x,y,quiet.matches?1.57:age,quiet.matches)
+  const t=quiet.matches?1.57:age
+  show.tap(x,y,t,quiet.matches)
+  if(message){
+   const elapsed=flight?t-flight.at:Infinity
+   // Rapid taps relight the same line and still launch a separate shell.
+   if(!flight||elapsed>=3.5||quiet.matches){
+    flight={x:Math.min(.9,Math.max(.1,x/width)),y:Math.min(.55,Math.max(.08,y/height)),
+     at:t-(quiet.matches?2:0),tone:count++}
+   }else if(elapsed>1.45)flight.at=t-1.45
+   if(status)status.textContent=message
+  }
   draw()
  }
  if(!day&&!mini){
@@ -1572,6 +1753,8 @@ function paintWish(canvas,mode){
  resync()
  return ()=>{
   active=false;cancelAnimationFrame(frame);resize.disconnect()
+  flight=null;words=null
+  if(status)status.textContent=''
   document.removeEventListener('visibilitychange',resync)
   quiet.removeEventListener?.('change',restartMotion)
   canvas.parentElement?.removeEventListener('click',send)
@@ -1589,7 +1772,7 @@ function focusWish(button){
 function drawWishPostcard(){
  if(!wishStyles){
   wishStyles=document.createElement('style')
-  wishStyles.textContent="/* Mounted only for an authorized, open postcard. */\n#modal:has(.wishPaper){\n width:min(487px,92vw);margin:auto;background:#fffbef;border:1px solid #fff5d8;color:#292858;\n box-shadow:0 24px 84px #100f4947,0 0 0 1px #2c205c29;border-radius:16px\n}\n#modal:has(.wishPaper)::backdrop{background:radial-gradient(ellipse at 50% 60%,#6553917a,#161441c4);backdrop-filter:blur(6px)}\n#modal:has(.wishPaper) .inner{padding:14px 19px 17px}\n#modal:has(.wishPaper) .inner>.split{margin-bottom:10px}\n#modal:has(.wishPaper) #heading{font-size:14px;letter-spacing:2px;font-weight:650;color:#534774;display:flex;align-items:center;gap:8px}\n#modal:has(.wishPaper) #heading:before{content:\"✦\";color:#d17942;font-size:18px}\n#modal:has(.wishPaper) .icon{color:#534775;width:34px;height:34px;border-radius:50%;background:#ede8dc94}\n#modal .wishPaper{padding:0;margin:0;border:none;border-radius:0;background:transparent;box-shadow:none;overflow:visible}\n#modal .wishPaper article{padding:0;background:transparent}\n#modal .wishPaper .wishSketch{display:block;width:100%;height:auto;aspect-ratio:2.04;image-rendering:pixelated;border-radius:5px}\n#modal .wishPaper .lc-post-strip{margin:13px 9px 0 10px;align-items:center;flex-wrap:nowrap;min-height:46px}\n#modal .wishPaper .wishName{font:italic 26px/1.2 \"Baskerville\",\"Palatino Linotype\",Georgia,serif;letter-spacing:-.8px;color:#3f3865}\n#modal .wishPaper .lc-postmark{margin-left:auto;gap:0;color:#a25861;transform:rotate(-9deg);padding:0;border:0}\n#modal .wishPaper .lc-postmark time{display:block;box-sizing:border-box;margin-left:-9px;width:46px;height:46px;text-align:center;border:1px solid;border-radius:50%;outline:1px dashed #b4656866;outline-offset:2px;padding-top:10px;font:600 9px/1.25 ui-monospace,Menlo,monospace}\n#modal .wishPaper .lc-postmark time span{font-size:11px;letter-spacing:1px}\n#modal .wishPaper article p{margin:4px 10px 16px;color:#342f52;font:500 clamp(16px,4.6vw,19px)/2 \"Kaiti SC\",\"STKaiti\",\"Songti SC\",\"Noto Serif CJK SC\",serif;letter-spacing:.025em;overflow-wrap:anywhere}\n#modal .wishPaper article p span{display:block}\n#modal .wishPaper .lc-gift-link{margin:0 10px 13px}\n#modal:has(.wishPaper) .lc-receipt{border-top:1px dashed #bba6a9b3;margin-top:5px;padding-top:13px}\n#modal:has(.wishPaper) .lc-receipt small{color:#74697b;line-height:1.65;font-size:11px}\n#modal:has(.wishPaper) #keepCard{background:#423877;color:#fffcf1;border:1px solid #3c3372;min-width:89px;border-radius:12px;font-size:15px;letter-spacing:1px}\n#modal:has(.wishPaper) #keepCard:hover{background:#564b95}\n#modal:has(.wishPaper) #keepCard:focus-visible:not(.wishInitial){outline:2px solid #cc7785;outline-offset:2px}\n#modal:has(.wishPaper) #keepCard.wishInitial{outline:none}\n@media(max-width:500px){\n #modal:has(.wishPaper) .inner{padding:10px 12px 14px}\n #modal .wishPaper .lc-post-strip{margin:11px 8px 0 6px}\n #modal .wishPaper .wishSketch{aspect-ratio:1.77}\n #modal .wishPaper article p{margin:5px 6px 14px}\n #modal .wishPaper .wishName{font-size:23px}\n #modal:has(.wishPaper) .lc-receipt{gap:6px}\n #modal:has(.wishPaper) #keepCard{min-width:75px}\n}\n@media(max-width:360px){\n #modal:has(.wishPaper) .lc-receipt small{max-width:141px}\n #modal .wishPaper .lc-postmark svg{width:30px}\n #modal .wishPaper article p{font-size:15.5px}\n}\n@media(max-height:540px) and (min-aspect-ratio:6/5){\n #modal:has(.wishPaper.paper){width:min(740px,95vw)}\n #modal .wishPaper.paper article{display:grid;grid-template-columns:minmax(0,1fr) minmax(274px,1fr);column-gap:10px;align-items:center}\n #modal .wishPaper.paper .wishSketch{grid-row:1/4;aspect-ratio:1.87}\n #modal .wishPaper.paper article p{font-size:16px}\n #modal:has(.wishPaper) .inner{padding:6px 14px 9px}\n #modal:has(.wishPaper) .inner>.split{margin-bottom:5px}\n #modal:has(.wishPaper) .lc-receipt{padding-top:7px}\n}\nbody:has(#wishStage){overflow:hidden}\n#modal:has(#wishStage){\n position:fixed;inset:0;border:none;box-shadow:none;padding:0;margin:0;border-radius:0;\n width:100%;max-width:none;height:100%;height:100dvh;max-height:none;background:#080e32;color:#fff5df;overflow:hidden;overscroll-behavior:contain\n}\n#modal:has(#wishStage)::backdrop{background:#080e32}\n#modal:has(#wishStage) .inner{height:100%;padding:0}\n#modal:has(#wishStage) .inner>.split{display:none}\n#wishStage{position:relative;width:100%;height:100%;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none;line-height:1.2}\n#wishSky,#wishRibbon{border:none;display:block;width:100%;padding:0;margin:0;border-radius:0;background:#101640;touch-action:manipulation;transform:none}\n#wishSky{height:100%;cursor:crosshair;-webkit-tap-highlight-color:transparent}\n#wishStage #wishSky:focus{outline:none}\n#wishStage #wishSky:focus-visible:not(.wishInitial){outline:1px dashed #fbecb2a3;outline-offset:-10px}\n#wishStage #wishSky:active,#wishRibbon:active{transform:none}\n#wishSky canvas,#wishRibbon canvas{display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}\n.wishTop{\n position:absolute;top:max(env(safe-area-inset-top),clamp(19px,4vh,48px));left:max(env(safe-area-inset-left),clamp(22px,4vw,72px));\n right:max(env(safe-area-inset-right),clamp(22px,4vw,72px));display:flex;align-items:center;justify-content:space-between;\n color:#fff1cd;pointer-events:none;text-shadow:0 2px 10px #100f42\n}\n.wishTop em{font:italic clamp(26px,3.4vw,41px)/1 \"Baskerville\",\"Palatino Linotype\",Georgia,serif;letter-spacing:-.7px}\n.wishTop small{display:block;font:500 10px/1.1 ui-monospace,Menlo,monospace;letter-spacing:1.9px;margin-top:8px}\n#modal #wishHome,#wishRibbon span,body.wish-night #scenery #land{\n font:500 13px/1.2 \"PingFang SC\",\"Microsoft YaHei\",sans-serif;color:#fff7e4;background:#15143eab;\n border:1px solid #ffcfa652;box-shadow:0 1px 12px #0f19431a;border-radius:99px;letter-spacing:.03em\n}\n#modal #wishHome{pointer-events:auto;display:flex;gap:10px;align-items:center;height:42px;padding:0 16px}\n#modal #wishHome span{font-size:18px}\n#modal #wishHome:hover,#wishRibbon:hover span,body.wish-night #scenery #land:hover{background:#333475;border-color:#ffedb998}\n#wishStage #wishHome:focus-visible,#wishRibbon:focus-visible{outline:2px solid #fff1cd;outline-offset:-4px}\n.wishPrompt{position:absolute;bottom:max(env(safe-area-inset-bottom),6%);left:0;width:100%;text-align:center;font-size:clamp(13px,2.5vw,15px);color:#fff9e9;letter-spacing:2px;text-shadow:0 1px 5px #000339,0 1px 12px #060e33;pointer-events:none;transition:opacity .8s}\n.wishPrompt span{color:#ffd79f;margin:0 8px}\n.wishSent .wishPrompt{opacity:0}\nbody.wish-night{--paper:#f4f1f9;--green:#554486}\nbody.wish-night #scenery{overflow:hidden;border-color:#191443}\nbody.wish-night #scenery #land{\n position:absolute;z-index:1;left:max(13px,calc((100% - 1160px)/2));bottom:13px;\n width:auto;min-width:0;height:38px;min-height:0;padding:0 15px;\n display:flex;align-items:center;justify-content:center\n}\nbody.wish-night #scenery #land::after{content:\"小镇来信\"}\n#wishRibbon{position:relative;height:clamp(155px,17.5vw,307px);cursor:pointer}\n#wishRibbon span{display:flex;align-items:center;height:38px;padding:0 15px;position:absolute;right:max(13px,calc((100% - 1160px)/2));bottom:13px}\n#scenery.compact #wishRibbon{height:110px}\n@media(max-width:600px){\n .wishTop small{font-size:9px;letter-spacing:1.2px}\n #modal #wishHome{gap:7px;height:40px;padding:0 12px}\n .wishPrompt{bottom:max(env(safe-area-inset-bottom),7%);letter-spacing:.5px}\n #wishRibbon{height:clamp(166px,47vw,224px)}\n body.wish-night #scenery #land,#wishRibbon span{bottom:8px;font-size:12px;height:36px;padding:0 11px}\n}\n@media(max-height:490px){\n .wishTop{top:12px}\n .wishTop em{font-size:23px}\n .wishTop small{font-size:8px;margin-top:5px}\n #modal #wishHome{height:36px;font-size:12px}\n .wishPrompt{bottom:6%;font-size:12px}\n}\n@media(prefers-reduced-motion:no-preference){\n #modal[open]:has(.wishPaper){animation:wishUnfold .44s cubic-bezier(.18,.76,.23,1)}\n #wishSky canvas{animation:wishAfterglow .75s ease-out}\n .wishTop,.wishPrompt{animation:wishWords 1.6s ease-out}\n @keyframes wishUnfold{from{opacity:0;transform:translateY(19px) rotate(-1.2deg)}to{opacity:1;transform:none}}\n @keyframes wishAfterglow{from{opacity:.27}to{opacity:1}}\n @keyframes wishWords{0%,42%{opacity:0}100%{opacity:1}}\n}\n@media(prefers-reduced-motion:reduce){.wishPrompt{transition:none}}\n@media print{#wishRibbon,#scenery #land::after{display:none}}\n"
+  wishStyles.textContent="/* Mounted only for an authorized, open postcard. */\n#modal:has(.wishPaper){\n width:min(487px,92vw);margin:auto;background:#fffbef;border:1px solid #fff5d8;color:#292858;\n box-shadow:0 24px 84px #100f4947,0 0 0 1px #2c205c29;border-radius:16px\n}\n#modal:has(.wishPaper)::backdrop{background:radial-gradient(ellipse at 50% 60%,#6553917a,#161441c4);backdrop-filter:blur(6px)}\n#modal:has(.wishPaper) .inner{padding:14px 19px 17px}\n#modal:has(.wishPaper) .inner>.split{margin-bottom:10px}\n#modal:has(.wishPaper) #heading{font-size:14px;letter-spacing:2px;font-weight:650;color:#534774;display:flex;align-items:center;gap:8px}\n#modal:has(.wishPaper) #heading:before{content:\"✦\";color:#d17942;font-size:18px}\n#modal:has(.wishPaper) .icon{color:#534775;width:34px;height:34px;border-radius:50%;background:#ede8dc94}\n#modal .wishPaper{padding:0;margin:0;border:none;border-radius:0;background:transparent;box-shadow:none;overflow:visible}\n#modal .wishPaper article{padding:0;background:transparent}\n#modal .wishPaper .wishSketch{display:block;width:100%;height:auto;aspect-ratio:2.04;image-rendering:pixelated;border-radius:5px}\n#modal .wishPaper .lc-post-strip{margin:13px 9px 0 10px;align-items:center;flex-wrap:nowrap;min-height:46px}\n#modal .wishPaper .wishName{font:italic 26px/1.2 \"Baskerville\",\"Palatino Linotype\",Georgia,serif;letter-spacing:-.8px;color:#3f3865}\n#modal .wishPaper .lc-postmark{margin-left:auto;gap:0;color:#a25861;transform:rotate(-9deg);padding:0;border:0}\n#modal .wishPaper .lc-postmark time{display:block;box-sizing:border-box;margin-left:-9px;width:46px;height:46px;text-align:center;border:1px solid;border-radius:50%;outline:1px dashed #b4656866;outline-offset:2px;padding-top:10px;font:600 9px/1.25 ui-monospace,Menlo,monospace}\n#modal .wishPaper .lc-postmark time span{font-size:11px;letter-spacing:1px}\n#modal .wishPaper article p{margin:4px 10px 16px;color:#342f52;font:500 clamp(16px,4.6vw,19px)/2 \"Kaiti SC\",\"STKaiti\",\"Songti SC\",\"Noto Serif CJK SC\",serif;letter-spacing:.025em;overflow-wrap:anywhere}\n#modal .wishPaper article p span{display:block}\n#modal .wishPaper .lc-gift-link{margin:0 10px 13px}\n#modal:has(.wishPaper) .lc-receipt{border-top:1px dashed #bba6a9b3;margin-top:5px;padding-top:13px}\n#modal:has(.wishPaper) .lc-receipt small{color:#74697b;line-height:1.65;font-size:11px}\n#modal:has(.wishPaper) #keepCard{background:#423877;color:#fffcf1;border:1px solid #3c3372;min-width:89px;border-radius:12px;font-size:15px;letter-spacing:1px}\n#modal:has(.wishPaper) #keepCard:hover{background:#564b95}\n#modal:has(.wishPaper) #keepCard:focus-visible:not(.wishInitial){outline:2px solid #cc7785;outline-offset:2px}\n#modal:has(.wishPaper) #keepCard.wishInitial{outline:none}\n@media(max-width:500px){\n #modal:has(.wishPaper) .inner{padding:10px 12px 14px}\n #modal .wishPaper .lc-post-strip{margin:11px 8px 0 6px}\n #modal .wishPaper .wishSketch{aspect-ratio:1.77}\n #modal .wishPaper article p{margin:5px 6px 14px}\n #modal .wishPaper .wishName{font-size:23px}\n #modal:has(.wishPaper) .lc-receipt{gap:6px}\n #modal:has(.wishPaper) #keepCard{min-width:75px}\n}\n@media(max-width:360px){\n #modal:has(.wishPaper) .lc-receipt small{max-width:141px}\n #modal .wishPaper .lc-postmark svg{width:30px}\n #modal .wishPaper article p{font-size:15.5px}\n}\n@media(max-height:540px) and (min-aspect-ratio:6/5){\n #modal:has(.wishPaper.paper){width:min(740px,95vw)}\n #modal .wishPaper.paper article{display:grid;grid-template-columns:minmax(0,1fr) minmax(274px,1fr);column-gap:10px;align-items:center}\n #modal .wishPaper.paper .wishSketch{grid-row:1/4;aspect-ratio:1.87}\n #modal .wishPaper.paper article p{font-size:16px}\n #modal:has(.wishPaper) .inner{padding:6px 14px 9px}\n #modal:has(.wishPaper) .inner>.split{margin-bottom:5px}\n #modal:has(.wishPaper) .lc-receipt{padding-top:7px}\n}\nbody:has(#wishStage){overflow:hidden}\n#modal:has(#wishStage){\n position:fixed;inset:0;border:none;box-shadow:none;padding:0;margin:0;border-radius:0;\n width:100%;max-width:none;height:100%;height:100dvh;max-height:none;background:#080e32;color:#fff5df;overflow:hidden;overscroll-behavior:contain\n}\n#modal:has(#wishStage)::backdrop{background:#080e32}\n#modal:has(#wishStage) .inner{height:100%;padding:0}\n#modal:has(#wishStage) .inner>.split{display:none}\n#wishStage{position:relative;width:100%;height:100%;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none;line-height:1.2}\n#wishSky,#wishRibbon{border:none;display:block;width:100%;padding:0;margin:0;border-radius:0;background:#101640;touch-action:manipulation;transform:none}\n#wishSky{height:100%;cursor:crosshair;-webkit-tap-highlight-color:transparent}\n#wishStage #wishSky:focus{outline:none}\n#wishStage #wishSky:focus-visible:not(.wishInitial){outline:1px dashed #fbecb2a3;outline-offset:-10px}\n#wishStage #wishSky:active,#wishRibbon:active{transform:none}\n#wishSky canvas,#wishRibbon canvas{display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}\n.wishWhisper{position:absolute;clip-path:inset(50%);overflow:hidden;white-space:nowrap;width:1px;height:1px}\n.wishTop{\n position:absolute;top:max(env(safe-area-inset-top),clamp(19px,4vh,48px));left:max(env(safe-area-inset-left),clamp(22px,4vw,72px));\n right:max(env(safe-area-inset-right),clamp(22px,4vw,72px));display:flex;align-items:center;justify-content:space-between;\n color:#fff1cd;pointer-events:none;text-shadow:0 2px 10px #100f42\n}\n.wishTop em{font:italic clamp(26px,3.4vw,41px)/1 \"Baskerville\",\"Palatino Linotype\",Georgia,serif;letter-spacing:-.7px}\n.wishTop small{display:block;font:500 10px/1.1 ui-monospace,Menlo,monospace;letter-spacing:1.9px;margin-top:8px}\n#modal #wishHome,#wishRibbon span,body.wish-night #scenery #land{\n font:500 13px/1.2 \"PingFang SC\",\"Microsoft YaHei\",sans-serif;color:#fff7e4;background:#15143eab;\n border:1px solid #ffcfa652;box-shadow:0 1px 12px #0f19431a;border-radius:99px;letter-spacing:.03em\n}\n#modal #wishHome{pointer-events:auto;display:flex;gap:10px;align-items:center;height:42px;padding:0 16px}\n#modal #wishHome span{font-size:18px}\n#modal #wishHome:hover,#wishRibbon:hover span,body.wish-night #scenery #land:hover{background:#333475;border-color:#ffedb998}\n#wishStage #wishHome:focus-visible,#wishRibbon:focus-visible{outline:2px solid #fff1cd;outline-offset:-4px}\n.wishPrompt{position:absolute;bottom:max(env(safe-area-inset-bottom),6%);left:0;width:100%;text-align:center;font-size:clamp(13px,2.5vw,15px);color:#fff9e9;letter-spacing:2px;text-shadow:0 1px 5px #000339,0 1px 12px #060e33;pointer-events:none;transition:opacity .8s}\n.wishPrompt span{color:#ffd79f;margin:0 8px}\n.wishSent .wishPrompt{opacity:0}\nbody.wish-night{--paper:#f4f1f9;--green:#554486}\nbody.wish-night #scenery{overflow:hidden;border-color:#191443}\nbody.wish-night #scenery #land{\n position:absolute;z-index:1;left:max(13px,calc((100% - 1160px)/2));bottom:13px;\n width:auto;min-width:0;height:38px;min-height:0;padding:0 15px;\n display:flex;align-items:center;justify-content:center\n}\nbody.wish-night #scenery #land::after{content:\"小镇来信\"}\n#wishRibbon{position:relative;height:clamp(155px,17.5vw,307px);cursor:pointer}\n#wishRibbon span{display:flex;align-items:center;height:38px;padding:0 15px;position:absolute;right:max(13px,calc((100% - 1160px)/2));bottom:13px}\n#scenery.compact #wishRibbon{height:110px}\n@media(max-width:600px){\n .wishTop small{font-size:9px;letter-spacing:1.2px}\n #modal #wishHome{gap:7px;height:40px;padding:0 12px}\n .wishPrompt{bottom:max(env(safe-area-inset-bottom),7%);letter-spacing:.5px}\n #wishRibbon{height:clamp(166px,47vw,224px)}\n body.wish-night #scenery #land,#wishRibbon span{bottom:8px;font-size:12px;height:36px;padding:0 11px}\n}\n@media(max-height:490px){\n .wishTop{top:12px}\n .wishTop em{font-size:23px}\n .wishTop small{font-size:8px;margin-top:5px}\n #modal #wishHome{height:36px;font-size:12px}\n .wishPrompt{bottom:6%;font-size:12px}\n}\n@media(prefers-reduced-motion:no-preference){\n #modal[open]:has(.wishPaper){animation:wishUnfold .44s cubic-bezier(.18,.76,.23,1)}\n #wishSky canvas{animation:wishAfterglow .75s ease-out}\n .wishTop,.wishPrompt{animation:wishWords 1.6s ease-out}\n @keyframes wishUnfold{from{opacity:0;transform:translateY(19px) rotate(-1.2deg)}to{opacity:1;transform:none}}\n @keyframes wishAfterglow{from{opacity:.27}to{opacity:1}}\n @keyframes wishWords{0%,42%{opacity:0}100%{opacity:1}}\n}\n@media(prefers-reduced-motion:reduce){.wishPrompt{transition:none}}\n@media print{#wishRibbon,#scenery #land::after{display:none}}\n"
   document.head.append(wishStyles)
  }
  stopPaper?.();stopPaper=null
@@ -1618,14 +1801,15 @@ function drawWishPostcard(){
 function wishStageHTML(returnLabel){
  return `<div id="wishStage">
   <button type="button" id="wishSky" aria-label="点一下夜空，放一朵烟花"><canvas aria-hidden="true"></canvas></button>
+  <span class="wishWhisper" role="status" aria-live="polite" aria-atomic="true"></span>
   <div class="wishTop"><div lang="en"><em>For Liam</em><small>21 DEC 2026</small></div>
    <button type="button" id="wishHome" data-act="close">${returnLabel} <span aria-hidden="true">→</span></button></div>
   <div class="wishPrompt" aria-hidden="true"><span>✦</span> 点一下夜空，放一朵烟花 <span>✦</span></div>
  </div>`
 }
-function lightWishStage(){
+function lightWishStage(signature){
  focusWish($('#wishSky'))
- stopShow=paintWish($('#wishSky canvas'),'show')
+ stopShow=paintWish($('#wishSky canvas'),'show',signature)
  $('#wishSky').addEventListener('click',()=>$('#wishStage')?.classList.add('wishSent'),{once:true})
  // Keep the hint discoverable for a keyboard user returning via Tab.
  $('#wishSky').addEventListener('focus',()=>$('#wishStage')?.classList.remove('wishSent'))
@@ -1672,7 +1856,7 @@ function showWish(){
  if(!hasWish()||modal.open||document.hidden)return false
  wishPending=false;stopPaper?.();stopPaper=null
  openBox('城堡烟花',wishStageHTML('回到日历'))
- lightWishStage()
+ lightWishStage(shownCard.skyText)
  return true
 }
 function closeWish(){
