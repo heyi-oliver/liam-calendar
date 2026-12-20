@@ -9,10 +9,10 @@
 <title>Liam Calendar · 小镇创作室</title>
 <link rel="icon" href="./favicon.svg">
 <link rel="stylesheet" href="./calendar.css?v=8c0b3378f866">
-<script defer src="./config.js?v=8cfc3e495304"></script>
+<script defer src="./config.js?v=a3c7cc342a0f"></script>
 <script type="module" src="./auth.js?v=59b0ab9a21dc"></script>
 </head>
-<body class="studio" data-app="./studio.js?v=aba3f84a51f6"><main id="loginPanel" class="wrap">
+<body class="studio" data-app="./studio.js?v=003aefaec784"><main id="loginPanel" class="wrap">
  <section class="card" aria-labelledby="entryTitle">
   <div class="entryArt landscape" aria-hidden="true"></div>
   <div class="write entryBody">
@@ -68,7 +68,7 @@
  <section class="notepad card"><h3>给 Liam 的日历</h3><p>把日历首页发给 Liam。他用预留的邮箱登录后，就能看到共享日程和当天开放的信。</p><p>他的个人日程和便签暂存于他的浏览器。回寄功能默认关闭，可在「更新与试玩」中设置。</p></section>
  </aside></div><section id="studioBoard" class="card mailbox">
  <div class="split"><h2>更新日程</h2><button id="playEarly" type="button" class="soft">试玩原版小馆</button></div>
- <p class="hint">新加坡时间。试玩单独存档，不影响 Liam 的进度。正式站只显示已到时间的功能。</p>
+ <p class="hint" id="releaseState">新加坡时间。试玩单独存档，不影响 Liam 的进度。正式站只显示已到时间的功能。</p>
  <div class="studioToggle">
   <div><b>海风小馆 · 夜市篇</b><p>创作室试玩，单独存档。可以从两桌开店，也可以直接试一班十二桌的烟火夜。</p></div>
   <button type="button" id="playMarket" class="soft" style="flex-shrink:0;white-space:nowrap;background:#ffe199;color:#443824">试玩夜市篇</button>
@@ -76,8 +76,8 @@
  <details><summary>查看六次更新</summary><div id="studioReleases"></div></details>
  <div class="studioToggle"><div><b>允许 Liam 寄一张卡片</b><p>每天最多一张，文字或照片都可以。关闭后仍能查看收到的卡片。</p></div>
  <label><span id="enableReplyStatus"></span><input type="checkbox" role="switch" aria-label="允许 Liam 每天回寄一张卡片" disabled id="enableReply"></label></div>
- <div class="studioToggle"><div><b>商店开放兑换</b><p>12 月 22 日 16:00 后生效。关掉后暂停新兑换，已收藏的卡片保留。</p></div>
- <label><span id="enableShopStatus"></span><input type="checkbox" role="switch" aria-label="商店到期后允许兑换" disabled id="enableShop"></label></div>
+ <div class="studioToggle"><div><b>商店开放兑换</b><p>正式开放后可暂停新兑换，已收藏的卡片保留。</p></div>
+ <label><span id="enableShopStatus"></span><input type="checkbox" role="switch" aria-label="商店上线后允许兑换" disabled id="enableShop"></label></div>
 </section>
 <section class="card mailbox" id="inboxContent"><div class="split"><h2>收到的卡片</h2><button id="reloadInbox" class="soft">刷新</button></div><div id="received">正在收信…</div></section></main>
  <dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
