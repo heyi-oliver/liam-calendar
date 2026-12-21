@@ -1161,11 +1161,11 @@ setInterval(()=>{if(!document.hidden&&!$('#sharedDays'))setupSharedDays()},5000)
 
 function studioSettings(){
  const chosen=$('#studioReleases')
- const cap=typeof publishedThrough==='number'?publishedThrough:3
+ const cap=publishedThrough
  if(cap<editions.length){
   $('#releaseState').textContent='当前开放至 v'+editions[cap-1].version+'。后续版本已暂停，不会到点自动上线。试玩使用独立存档。'
  }
- const timing=item=>item.id>cap?'已暂停':item.at.slice(5,10).replace('-','/')+'　'+item.at.slice(11,16)
+ const timing=item=>item.id>cap?'已暂停':item.releasedOn?item.releasedOn.slice(5).replace('-','/')+'　已上线':item.at.slice(5,10).replace('-','/')+'　'+item.at.slice(11,16)
  chosen.innerHTML=editions.map(item=>`<article class="${released(item.id)?'studio-past':''}"><time>${timing(item)}</time><div><b>v${item.version} · ${esc(item.title)}</b><p>${esc(item.note)}</p></div></article>`).join('')
  $('#playEarly').onclick=enterRestaurant
  $('#playMarket').onclick=enterNightMarket

@@ -769,7 +769,7 @@ function okToInterrupt(){
 }
 function showUpdates(){
  const listed=editions.filter(e=>e.id<=observed).reverse()
- openBox('更新小记','<div class="lc-archive">'+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${e.at.slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
+ openBox('更新小记','<div class="lc-archive">'+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${(e.releasedOn||e.at).slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
  for(const btn of modal.querySelectorAll('[data-edition]'))btn.onclick=()=>showIntro(editions[Number(btn.dataset.edition)-1],true)
 }
 function showIntro(item,manual=false){
@@ -965,7 +965,7 @@ function paintCoast(){
  $('#lcMonthly').hidden=!month
  $('#lcSparkCount').textContent=owner?'预览':sparkFailed?'重试':String(sparkSummary?.total??'…')
  $('#lcSparkBtn').setAttribute('aria-label','火花余额与签到记录')
- const nav=coastSteps.slice(0,released(6)?6:5).map(([id,txt])=>`<button data-lc="${id}" ${active===id?'aria-current="page"':''}>${Ink.i(id,23)}<b>${txt}</b></button>`).join('')
+ const nav=coastSteps.slice(0,released(6)?6:5).map(([id,txt])=>`<button data-lc="${id}" ${active===id?'aria-current="page"':''}>${Ink.i(id,23)}<b>${id==='gifts'&&!released(5)?'商店预告':txt}</b></button>`).join('')
  if(navTemplate!==nav){$('#lcNav').innerHTML=nav;navTemplate=nav}
  if(!month){
   const out=({today:coastHome,mail:mailPage,gifts:giftPage,album:albumPage})[active]()
