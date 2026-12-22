@@ -40,21 +40,38 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkWallC
 setInterval(()=>{if(!document.hidden)checkWallClock()},30*60*1000)
 async function requestDB(path,{method='GET',value,token,headers={},timeout=18000,stream=false,signal}={}){
  if(!token)throw Error('请重新登录。')
- const resp=await fetch(baseDB+'/'+path+'.json'+'?auth='+encodeURIComponent(token),{
-  method,cache:'no-store',referrerPolicy:'no-referrer',redirect:stream?'follow':'error',credentials:'omit',
-  signal:signal||AbortSignal.timeout(timeout),headers:stream?{Accept:'text/event-stream'}:headers,
+ const endpoint=baseDB+'/'+path+'.json?auth='+encodeURIComponent(token)
+ if(stream){
+  // Use the browser's text/event-stream parser. WebKit's generic fetch
+  // reader can buffer the final record when two writes arrive together.
+  if(signal.aborted)throw Error('closed')
+  return new Promise((_,reject)=>{
+   const feed=new EventSource(endpoint,{withCredentials:false})
+   const close=err=>{
+    feed.close()
+    signal.removeEventListener('abort',abort)
+    reject(err)
+   }
+   const abort=()=>close(Error('closed'))
+   signal.addEventListener('abort',abort,{once:true})
+   feed.onerror=()=>close(Error('reconnect'))
+   for(const name of ['put','patch','keep-alive','cancel','auth_revoked']){
+    feed.addEventListener(name,e=>{
+     if(signal.aborted||feed.readyState===EventSource.CLOSED)return
+     try{stream(name,name==='put'||name==='patch'?JSON.parse(e.data):null)}
+     catch(err){close(err)}
+    })
+   }
+  })
+ }
+ const resp=await fetch(endpoint,{
+  method,cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',credentials:'omit',
+  signal:signal||AbortSignal.timeout(timeout),headers,
   body:value===undefined?undefined:JSON.stringify(value)})
  if(!resp.ok){
   const denied=resp.status===401||resp.status===403
   const err=Error(resp.status===412?'内容已在别处更新，请刷新。':denied?'没有访问权限，请重新登录。':'云端未响应，请稍后重试。')
   err.status=resp.status;err.denied=denied;throw err
- }
- if(stream){
-  if(!resp.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')||!resp.body){
-   await resp.body?.cancel()
-   throw Error('当前连接不支持实时更新。')
-  }
-  return resp.body
  }
  return {value:await resp.json(),tag:resp.headers.get('etag')}
 }

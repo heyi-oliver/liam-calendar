@@ -1465,42 +1465,18 @@ function sharedSlips(who){
   const ctl=controller=new AbortController()
   const arm=ms=>{clearTimeout(watchdog);watchdog=setTimeout(()=>ctl.abort(),ms)}
   arm(10500)
-  let reader
+  let primed=false
   try{
-   const stream=await database(path,{stream:true,signal:ctl.signal})
-   if(!alive(seq)){await stream.cancel();return}
-   reader=stream.getReader()
-   // WebKit can reject the closed promise even after an intentional
-   // cancellation. The read loop below handles actual stream failures.
-   reader.closed.catch(()=>{})
-   const decoder=new TextDecoder()
-   let buffer='',primed=false
-   while(alive(seq)){
-    const chunk=await reader.read()
+   await database(path,{signal:ctl.signal,stream:(kind,value)=>{
     if(!alive(seq))return
-    if(chunk.done)throw Error('eof')
-    buffer+=decoder.decode(chunk.value,{stream:true})
-    buffer=buffer.replace(/\r\n/g,'\n')
-    let at
-    while((at=buffer.indexOf('\n\n'))>=0){
-     const block=buffer.slice(0,at);buffer=buffer.slice(at+2)
-     let kind='message',lines=[]
-     for(const line of block.split('\n')){
-      if(line.startsWith('event:'))kind=line.slice(6).trim()
-      if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())
-     }
-     if(!lines.length)continue
-     const value=JSON.parse(lines.join('\n'))
-     consume(kind,value)
-     if(!primed&&kind==='put'&&value.path==='/'){
-      primed=true;failures=0;request++;clearTimeout(poll);setState('live')
-      // Re-enter via accessToken() periodically. This also works in a window
-      // receiving short-lived grants from the creator's studio.
-      expiry=setTimeout(connect,28*60*1000)
-     }
+    consume(kind,value)
+    if(!primed&&kind==='put'&&value.path==='/'){
+     primed=true;failures=0;request++;clearTimeout(poll);setState('live')
+     // Re-enter via accessToken() before the short-lived grant expires.
+     expiry=setTimeout(connect,28*60*1000)
     }
     if(primed)arm(90000)
-   }
+   }})
   }catch(err){
    if(!alive(seq))return
    if(err.denied){locked();return}
@@ -1509,8 +1485,6 @@ function sharedSlips(who){
    if(state!=='slow')setState('retrying')
    clearTimeout(poll);refresh(seq)
    retry=setTimeout(connect,Math.min(60000,2300*2**Math.min(failures-1,5)))
-  }finally{
-   if(reader)try{await reader.cancel()}catch{}
   }
  }
  function connect(){
@@ -1697,15 +1671,54 @@ function mountPiggy(root){
   return `<span class="bp-by">${ui.avatar(x.author,18)}<span>${details[0]}</span><i></i><span>${details[1]}</span></span>`
  }
  function card(x){
-  return `<article class="bp-slip${x.done?' bp-checked':''}" role="listitem" data-slip="${x.id}" data-shade="${x.color}" aria-busy="${pending.has(x.id)}">
+  return `<article class="bp-slip${x.done?' bp-checked':''}" role="listitem" data-slip="${x.id}" data-rev="${x.rev}" data-shade="${x.color}" aria-busy="${pending.has(x.id)}">
    <button type="button" data-toggle="${x.id}" role="checkbox" aria-checked="${x.done}" aria-label="${esc(x.body)}" title="${x.done?'放回想做的事':'标记为已完成'}"><span>${ui.check}</span></button>
    <button class="bp-read" data-read="${x.id}" type="button" aria-label="查看纸条 · ${esc(x.body)}"><b dir="auto">${esc(x.body)}</b>${authorLine(x)}</button>
    <button class="bp-more" type="button" data-read="${x.id}" aria-label="${x.author===who?'编辑或删除纸条':'查看详情'} · ${esc(x.body)}">${ui.dots}</button>
    </article>`
  }
+ // Preserve focused controls on unchanged slips. In particular a remote
+ // addition must not replace a checkbox between pointerdown and click.
+ let pressed=null,deferred=false,releaseTimer
+ function releasePress(){
+  clearTimeout(releaseTimer)
+  pressed=null
+  if(deferred){deferred=false;render()}
+ }
+ pile.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||!e.target.closest('[data-slip] button'))return
+  clearTimeout(releaseTimer);pressed=e.pointerId
+  releaseTimer=setTimeout(releasePress,2500)
+ })
+ window.addEventListener('pointercancel',e=>{if(pressed===e.pointerId)releasePress()},true)
+ window.addEventListener('pointerup',e=>{
+  if(pressed!==e.pointerId)return
+  clearTimeout(releaseTimer);releaseTimer=setTimeout(releasePress,100)
+ },true)
+ function updatePile(list){
+  const revisions=new Map(list.map(x=>[x.id,String(x.rev)])),nodes=new Map()
+  for(const el of [...pile.children]){
+   const id=el.dataset.slip
+   if(!id||revisions.get(id)!==el.dataset.rev)el.remove()
+   else nodes.set(id,el)
+  }
+  let next=pile.firstElementChild
+  const template=document.createElement('template')
+  for(const x of list){
+   let el=nodes.get(x.id)
+   if(!el){
+    template.innerHTML=card(x)
+    el=template.content.firstElementChild
+   }
+   el.setAttribute('aria-busy',String(pending.has(x.id)))
+   if(el!==next)pile.insertBefore(el,next)
+   next=el.nextElementSibling
+  }
+ }
  function render(fresh){
+  if(pressed!==null&&store.ready&&view){deferred=true;return}
   const rows=store.read().filter(x=>x.id!==awaiting)
-  const list=rows.filter(x=>x.done===(filter==='done')).sort((a,b)=>filter==='done'?b.doneAt-a.doneAt:b.created-a.created)
+  const list=rows.filter(x=>x.done===(filter==='done')).sort((a,b)=>(filter==='done'?b.doneAt-a.doneAt:b.created-a.created)||a.id.localeCompare(b.id))
   const open=rows.filter(x=>!x.done).length
   for(const button of many('[data-filter]')){
    button.setAttribute('aria-pressed',String(button.dataset.filter===filter))
@@ -1720,7 +1733,7 @@ function mountPiggy(root){
   }
   if(list.length){
    const keep=pile.scrollTop
-   pile.innerHTML=list.map(card).join('')
+   updatePile(list)
    if(fresh){
     const el=pile.querySelector('[data-slip="'+fresh+'"]')
     el?.classList.add('bp-new')
@@ -1798,10 +1811,13 @@ function mountPiggy(root){
   if(b.hasAttribute('data-reconnect')){store.connect();return}
   if(b.hasAttribute('data-start')){text.scrollIntoView({block:'center',behavior:'instant'});text.focus({preventScroll:true});return}
   const item=getSlip(b.dataset.toggle||b.dataset.read)
-  if(!item){render();return}
+  if(!item||String(item.rev)!==b.closest('[data-slip]')?.dataset.rev){
+   render();feedback('这张纸条刚刚更新了。');return
+  }
   if(b.dataset.toggle)activateNote(item)
   else showSlip(item)
  })
+ pile.addEventListener('click',releasePress)
  function display(title,contents,buttons){
   box.innerHTML=`<div class="bp-dialog-head"><h2 id="bpDialogTitle">${title}</h2><button aria-label="关闭" type="button" data-bp="back">${ui.cross}</button></div>${contents}<div class="bp-dialog-note" role="alert" hidden></div><div class="bp-buttons">${buttons}</div>`
   if(!box.open)box.showModal()
@@ -1910,7 +1926,7 @@ function mountPiggy(root){
  function show(yes){
   if(yes===view)return
   view=yes
-  if(!yes){motion.finish();toast.hidden=true;if(box.open)box.close()}
+  if(!yes){releasePress();motion.finish();toast.hidden=true;if(box.open)box.close()}
   panel.hidden=!yes;root.classList.toggle('bp-open',yes)
   if(yes)render()
   motion.activate(yes);store.visible(yes)
