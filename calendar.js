@@ -1,5 +1,5 @@
 import {Ink, makeCoast, makeIsle, memoryPrint} from './artwork.js?v=86fb1f82e4ce'
-export async function start({database, channel, owner, editingPlan, openAuthorized}) {
+export async function start({database, channel, owner, editingPlan, openAuthorized, showTogether=false}) {
 /* Lunar month starts & solar terms derived with 6tail/lunar-javascript v1.7.9
 MIT License
 
@@ -361,7 +361,7 @@ document.addEventListener('click',e=>{
  }else if(btn)action(btn.dataset.act,btn.dataset.val)
 });
 document.addEventListener('keydown',e=>{
- if(currentGame||modal.open||e.target.matches('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(coastRoute==='together'||currentGame||modal.open||e.target.matches('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.target.matches('.catArt')&&['Enter',' '].includes(e.key)){e.preventDefault();petCat();return}
  const s=e.target.dataset.day;
  if(s&&['Enter',' '].includes(e.key)){e.preventDefault();choose(s);document.querySelector('[data-day="'+s+'"]')?.focus();return}
@@ -765,11 +765,13 @@ let observed=liveEdition().id,checked=false,seen=0,offered=0,deferCard=false,tou
 const tourKey='lc.intro.'+(owner?'preview':'liam')+'.v1'
 const pathSeen='channels/'+channel+'/tour'
 function okToInterrupt(){
- return !document.hidden&&!modal.open&&!document.querySelector('.kg-app')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')
+ return !document.hidden&&!modal.open&&!document.querySelector('.kg-app,#bpDialog[open],#bpComposer[aria-busy=true]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')
 }
 function showUpdates(){
  const listed=editions.filter(e=>e.id<=observed).reverse()
- openBox('更新小记','<div class="lc-archive">'+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${(e.releasedOn||e.at).slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
+ const invite=released(4)?`<button id="bankNews" type="button">${piggyIcon('together',30)}<span><small>一起写下心愿，做完一起打勾。</small><b>一起做 · 金猪存钱罐</b></span>›</button>`:''
+ openBox('更新小记','<div class="lc-archive">'+invite+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${(e.releasedOn||e.at).slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
+ if(invite)$('#bankNews').onclick=()=>{modal.close();openCoast('together')}
  for(const btn of modal.querySelectorAll('[data-edition]'))btn.onclick=()=>showIntro(editions[Number(btn.dataset.edition)-1],true)
 }
 function showIntro(item,manual=false){
@@ -841,9 +843,1085 @@ function setupUpdates(){
  Promise.allSettled([syncGuest(),collectSpark()]).then(primeGuide)
 }
 
+// Original companion sprite for the seaside calendar. One pixel in the source
+// is an integer-grid mark. Color and contour are drawn separately for movement.
+function piggyBrush(canvas){
+ const g=canvas.getContext('2d'),R=Math.round
+ g.imageSmoothingEnabled=false
+ function rect(x,y,w,h,c){g.fillStyle=c[0]==='#'?c:'#'+c;g.fillRect(R(x),R(y),R(w),R(h))}
+ const pixel=(x,y,c)=>rect(x,y,1,1,c)
+ function line(x,y,u,v,c,pen=1){
+  const n=Math.max(1,Math.abs(R(x-u)),Math.abs(R(y-v)))
+  for(let i=0;i<=n;i++)rect(x+(u-x)*i/n,y+(v-y)*i/n,pen,pen,c)
+ }
+ function path(c,width,...p){
+  for(let i=0;i<p.length-2;i+=2)line(p[i],p[i+1],p[i+2],p[i+3],c,width)
+ }
+ function oval(cx,cy,rx,ry,c){
+  for(let y=-ry;y<=ry;y++){
+   const d=R(rx*Math.sqrt(1-y*y/((ry+.32)**2)))
+   rect(cx-d,cy+y,d*2+1,1,c)
+  }
+ }
+ function poly(c,...a){
+  let lo=Infinity,hi=-Infinity
+  for(let i=1;i<a.length;i+=2){lo=Math.min(lo,a[i]);hi=Math.max(hi,a[i])}
+  for(let y=Math.floor(lo);y<=Math.ceil(hi);y++){
+   const stops=[]
+   for(let i=0;i<a.length;i+=2){
+    const j=(i+2)%a.length,y1=a[i+1],y2=a[j+1]
+    if((y1>y)===(y2>y))continue
+    stops.push(R(a[i]+(a[j]-a[i])*(y-y1)/(y2-y1)))
+   }
+   stops.sort((a,b)=>a-b)
+   for(let n=1;n<stops.length;n+=2)rect(stops[n-1],y,stops[n]-stops[n-1]+1,1,c)
+  }
+ }
+ function icon(x,y,grid,p){
+  grid.forEach((s,r)=>[...s].forEach((v,i)=>{if(v!=='.')pixel(i+x,r+y,p[v]||v)}))
+ }
+ function spark(x,y,sz,shade='ffed8b',center='fffef1'){
+  sz=R(sz);if(sz<1)return
+  for(let i=-sz;i<=sz;i++){
+   const d=R(sz*(1-Math.abs(i/sz))**4)
+   rect(x-d,y+i,d*2+1,1,shade)
+   if(sz>=3&&Math.abs(i)<=sz-2){
+    const w=R(d*.45)
+    rect(x-w,y+i,w*2+1,1,center)
+   }
+  }
+ }
+ return {g,rect,pixel,line,path,oval,poly,icon,spark}
+}
+function piggySprite(canvas){
+ canvas.width=134;canvas.height=98
+ const {g,rect:r,oval:o,spark,poly,icon,path}=piggyBrush(canvas)
+ const edge='6b3622',shadow='ad4f1d',burn='dc741a',a='f69819',b='ffb824',sun='ffda49',cream='fff29a',high='fffdd1',pink='fa8651',peach='ffb570',blush='ff9666',ink='422434'
+ const R=Math.round
+ const heart=['..rrr...rrr..','.rhhhr.rhhhr.','rhwfhhrhhfthr','rwwfhhhhhhttr','rhfhhhhhhttrr','rhhhhhhhtttsr','.rhhhhhtttsr.','..rhhhtttsr..','...rhtttsr...','....rttsr....','.....rsr.....','......r......']
+ function stamp(x,y){
+  icon(x,y,heart,{r:'a93827',h:'ff645c',w:'fff2d2',f:'ff9584',t:'eb3744',s:'c12437'})
+ }
+ function foot(x,y,back=false){
+  g.save();g.translate(x,y)
+  poly(edge,0,0,18,1,17,10,14,14,3,14,0,11)
+  poly(back?shadow:burn,2,1,16,2,15,10,13,12,4,12,2,10)
+  if(back){r(8,7,7,3,burn);r(9,9,4,2,a)}
+  else{r(3,4,11,6,b);r(3,7,4,3,cream);r(4,10,8,1,a)}
+  g.restore()
+ }
+ function ear(x,y,side,wiggle){
+  g.save();g.translate(x,y);g.scale(side,1)
+  let v=wiggle
+  poly(edge,-10,16,-14,1+v,-13,-7+v,-10,-10+v,-4,-10+v,4,-6+v,11,1+v,15,9,13,14,2,15,-4,19)
+  poly(b,-8,14,-12,1+v,-11,-6+v,-9,-8+v,-4,-8+v,3,-4+v,10,3+v,13,9,11,12,1,13,-4,16)
+  poly(cream,-11,2+v,-10,-6+v,-8,-8+v,-3,-7+v,6,-1+v,12,8,4,6,-5,0+v)
+  path(high,2,-10,-4+v,-8,-7+v,-4,-7+v,0,-5+v)
+  poly(shadow,-8,1+v,-7,-3+v,-3,-2+v,5,4+v,8,9,1,11,-5,15)
+  poly(pink,-6,1+v,-5,-1+v,0,3+v,5,8,0,10,-4,12)
+  path(peach,1,-5,0+v,2,6+v,3,8)
+  g.restore()
+ }
+ function eye(x,y,blink,smile){
+  if(smile){
+   path(ink,3,x-4,y+1,x-2,y-2,x+1,y-2,x+4,y+1)
+  } else if(blink){
+   path(ink,2,x-4,y,x,y+1,x+4,y)
+  }else{
+   o(x,y,4,6,ink);r(x-3,y-4,7,8,ink)
+   r(x-2,y-4,3,3,'fffdf5');r(x+1,y+2,2,2,'aa6339')
+   r(x-3,y+6,6,1,cream)
+  }
+ }
+ function draw(t,joy=0,tickle=0){
+  const smile=joy>.04||tickle>.45
+  const blink=t%4.9>4.7||t%7.1>6.97
+  const wink=R(joy*2*Math.sin(t*25)+tickle*3*Math.cos(t*23))
+  g.clearRect(0,0,134,98)
+  g.save();g.translate(0,R(Math.sin(t*2.15)*.6))
+  // Copper coil and the two rear feet.
+  const dy=R(Math.sin(t*2.7)*1.4+tickle*4*Math.sin(t*16))
+  const tail=[108,53,118,55,123,53,125,49+dy,124,45+dy,121,43+dy,118,44+dy,117,47+dy,118,49+dy,124,49+dy,129,45+dy,130,40+dy]
+  path(edge,4,...tail);g.save();g.translate(1,1);path(b,2,...tail);g.restore()
+  foot(42,75,true);foot(88,73,true)
+  foot(21,78);foot(76,78)
+  // Gilded porcelain, bands follow the volume rather than a vertical gradient.
+  o(61,49,54,39,edge);o(61,49,52,37,shadow)
+  o(60,47,51,36,burn);o(59,45,50,34,a)
+  o(57,43,48,31,b);o(54,40,44,28,sun)
+  o(49,34,33,21,cream);o(52,40,36,20,sun)
+  o(43,44,30,18,sun)
+  path('d46019',2,44,81,56,83,69,82,81,79,90,75)
+  r(44,84,9,1,'f99722');r(59,85,7,1,'ffb32d')
+  // Metallic rim lights, warm shadow on the right.
+  path(cream,2,30,20,39,16,49,14,68,14,75,16)
+  path(high,2,43,15,51,13,65,13,73,14)
+  path('ffd646',2,101,25,108,34,111,43,111,51)
+  path(high,2,107,34,109,39,110,43)
+  r(111,49,1,5,cream)
+  path('ffe86b',2,12,40,14,35,19,29)
+  r(10,46,2,8,'ffd656');r(13,55,2,4,'ffec83')
+  ear(32,15,1,Math.min(1,-wink));ear(85,14,-1,wink)
+  // The lip has a fixed center at 59, 20 in the 134 by 98 grid.
+  poly(cream,39,20,44,15,75,15,81,21,78,24,43,24)
+  poly(burn,41,19,45,16,74,16,79,20,78,22,42,22)
+  poly(edge,42,20,46,17,73,17,77,20,76,22,43,22)
+  r(46,18,27,3,'462133');r(44,20,31,1,'462133')
+  r(47,22,27,1,high)
+  // Reflected sky and cheeks.
+  path(high,2,19,35,21,32,26,30,32,29)
+  r(22,31,5,3,high);r(34,28,6,2,high);r(16,39,2,3,high)
+  r(93,28,5,2,cream);r(98,31,3,3,high)
+  o(21,56,7,4,'ffac46');o(21,55,6,3,blush)
+  o(79,55,8,4,'ffac46');o(79,54,7,3,blush)
+  for(const x of [18,22,76,80])path('ffd68a',1,x,54,x-1,56)
+  eye(29,45,blink,smile);eye(69,44,blink,smile)
+  // Snout, dimples and an inset heart on one side.
+  o(48,60,17,11,'ed8425');o(48,58,17,11,edge);o(48,58,15,9,'ea6745')
+  o(48,56,15,8,'ff9570');o(47,55,13,6,'ffb38a')
+  r(41,49,12,2,'ffdc9a');r(38,51,5,2,'ffe0b0')
+  for(const x of [42,54]){o(x,57,2,4,'93402b');o(x,56,1,3,'642839');r(x-1,60,3,1,'ffc17e')}
+  if(smile){
+   poly(ink,42,71,55,71,54,75,51,78,46,78,43,75);r(46,74,6,2,'ff9080')
+  }else path(edge,2,44,71,46,73,50,73,53,71)
+  stamp(92,46)
+  r(96,60,6,1,'ffe373');r(99,59,2,1,'ffc13d')
+  path(cream,1,88,68,94,67,97,64)
+  for(const [x,y,k] of [[22,32,0],[95,34,1.75],[91,67,3.5]]){
+   const level=Math.max(0,Math.sin(t*1.33+k)-.62)*12
+   if(level>.4)spark(x,y,level,'fffef8','ffffff')
+  }
+  g.restore()
+ }
+ return {draw}
+}
+function piggyIcon(key,px=22){
+ const tiny=document.createElement('canvas');tiny.width=tiny.height=20
+ const {rect:r,oval:o,icon,poly,path}=piggyBrush(tiny)
+ const n='313054',w='fffeee'
+ if(key==='together'){
+  icon(0,1,[
+   '...kkk.......kkk....','..kyyyk.kkkkkyyyk...','..kypykyyyyyykpyk...','..kyykkykkkkyykkyk..',
+   '.kyywwyyyyyyyyyyok..','.kyyyyyyyyyyyyyyok..','kyyyyyyyyyyyyyyyookk','kyykkyyyyyykkyyyokyk',
+   'kyywkyppppywkyyrook.','kyypykppppkypyroook.','kyyykpdkdkpkyyyoook.','.kyyykppppkyyyoook..',
+   '.koyyykkkkyyyooook..','..kooyyyyyyoooook...','...kkokkkkkkoookk...','...kyyk....kyyok....',
+   '...kkk.....kkkkk....'
+  ],{k:n,y:'ffd650',p:'ff9371',o:'f48e1e',r:'ef5249',w:'fffefa',d:'7d3631'})
+ }else if(key==='post'){
+  r(1,4,18,13,n);r(2,5,16,11,w);path('edac60',1,2,15,8,10,12,10,17,15)
+  poly('ffe5a2',2,5,17,5,10,11,8,11);path(n,1,2,5,9,11,10,11,17,5)
+  icon(6,7,['.rr.rr.','rrrrrrr','rrrrrrr','.rrrrr.','..rrr..','...r...'],{r:'ee4e61'})
+ }else if(key==='draw'){
+  path(n,2,1,10,4,1,15,4,12,15,1,11)
+  poly('ffc742',2,10,5,3,15,5,12,14)
+  r(6,6,13,13,n);r(7,7,11,11,w);r(9,9,7,1,'e1c08b');r(9,12,5,1,'e1c08b')
+  icon(11,10,['.b.b.','bbbbb','bbbbb','.bbb.','..b..'],{b:'398cf3'})
+ }else if(key==='heart'){
+  icon(3,4,['.rrr....rrr.','rhhhhrrhhhhr','rhwwhhhhhhsr','rwwhhhhhhhsr','rhhhhhhhhssr','.rhhhhhhssr.','..rhhhhssr..','...rhhssr...','....rhsr....','.....rr.....'],{r:'a2293c',h:'ff685b',w:'ffe5bc',s:'e83849'})
+ }
+ return `<img class="pixel" alt="" draggable="false" width="${px}" height="${px}" src="${tiny.toDataURL()}">`
+}
+
+function windowLedge(canvas){
+ let previous=0
+ function draw(w,h){
+  if(w<1||h<1)return
+  const H=170,W=Math.max(206,Math.round(w*H/h))
+  if(W===previous)return
+  previous=W;canvas.width=W;canvas.height=H
+  const {g,rect:r,oval:o,icon,line,path,poly,pixel:d}=piggyBrush(canvas)
+  const R=Math.round
+  let q=8178
+  const rand=()=>((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296)
+  // The sun on a wooden window ledge.
+  r(0,120,W,50,'894738');r(0,121,W,38,'e69a59');r(0,122,W,36,'ffe2a0')
+  r(0,123,W,33,'ffd58a');r(0,127,W,4,'ffcd7d')
+  r(0,148,W,7,'ffc579');r(0,156,W,3,'fff2c3')
+  r(0,159,W,2,'e6894c');r(0,161,W,9,'d97846')
+  r(0,161,W,2,'f69e58');r(0,164,W,5,'f0a05a');r(0,165,W,1,'ffc879')
+  for(let i=0;i<70;i++){
+   const x=R(rand()*W),y=124+R(rand()*29)
+   r(x,y,3+rand()*18,1,rand()>.48?'ffebb0':'f8ba70')
+  }
+  for(let i=-2;i<3;i++){
+   const dx=R(W*.5)+i*72-36
+   line(dx,123,dx+(dx-W/2)*.35,155,'e29a5d')
+   line(dx+1,123,dx+1+(dx-W/2)*.35,155,'ffedbb')
+  }
+  r(0,138,W,1,'e7995a');r(0,139,W,1,'ffebb0')
+  o(R(W*.5)+2,149,61,6,'eeaa64')
+  o(R(W*.5),146,54,6,'cd7944')
+  o(R(W*.5)-3,145,48,5,'b96a3a')
+  // Leaves and wild flowers on the sill.
+  function plant(x,y,k){
+   g.save();g.translate(x,y);g.scale(k,k)
+   o(3,1,23,3,'e09a53')
+   function leaf(u,v,i,t,color){
+    poly('235456',u,v,u+i*.46,v+t*.76,u+i,v+t,u+i*.92,v+t*.5,u+i*.48,v+t*.1)
+    poly(color,u,v-1,u+i*.49,v+t*.69,u+i*.94,v+t+1,u+i*.86,v+t*.47,u+i*.45,v+t*.17)
+    line(u,v-1,u+i*.8,v+t*.83,'8fc741')
+   }
+   for(let m of [[-4,-11,-15,-20],[0,-14,10,-27],[5,-15,16,-15],[-6,-14,-19,-7],[3,-11,15,-8],[1,-13,-6,-20]])leaf(...m,rand()>.5?'3fa876':'71b246')
+   function daisy(u,v){
+    path('346454',1,0,-14,u*.7,v+7,u,v)
+    icon(u-5,v-5,['....ww.....','...whhw....','.wwwhhwww..','whhhyyhhhw.','whhyooyhhw.','.wwyooyww..','..whyyhhw..','.whhhhhhhw.','..wwwwwww..'],{w:'e8b563',h:'fffde8',y:'ffc531',o:'e28632'})
+   }
+   daisy(-12,-34);daisy(8,-38);daisy(-2,-27);daisy(15,-26)
+   poly('803f32',-15,-15,15,-15,11,0,9,2,-9,2,-11,0)
+   poly('bc5a39',-13,-15,13,-15,10,-1,8,0,-8,0,-10,-1)
+   poly('eb7c45',-13,-15,9,-15,6,0,-8,0,-10,-1)
+   r(-16,-18,33,6,'8b493b');r(-15,-17,31,4,'e78b50');r(-14,-17,25,2,'ffc17c')
+   r(-10,-11,4,5,'ffb164')
+   path('ffc37c',1,-5,-6,-1,-4,3,-6)
+   g.restore()
+  }
+  plant(R(W*.09)-3,138,W<255?.88:1)
+  // A small stack of correspondences and the blue writing pencil.
+  const nx=R(W*.89)+1
+  g.save();g.translate(nx,139)
+  o(0,3,29,4,'e89b57')
+  for(let j=0;j<3;j++){
+   let a=j%2*3,y=-3*j
+   const hue=['f59670','9bd6ee','fff2c9'][j]
+   poly('845045',-19+a,y-11,16+a,y-11,22+a,y+3,-15+a,y+3)
+   poly(hue,-17+a,y-10,15+a,y-10,20+a,y+1,-14+a,y+1)
+  }
+  path('c7965d',1,-16,-15,1,-9,15,-15)
+  path('e9b870',1,-13,-6,-3,-11,8,-11,18,-6)
+  icon(-1,-13,['.rr.rr.','rrrhrrr','rhhhhhr','.rhhhr.','..rhr..','...r...'],{r:'c33243',h:'fa6654'})
+  g.restore()
+  const px=R(W*.87)
+  g.save();g.translate(px,149)
+  path('a06b49',3,-15,3,16,-2)
+  path('465673',4,-16,1,15,-4)
+  path('5eb0e9',2,-15,2,15,-3)
+  path('d4f3f4',1,-15,2,15,-3)
+  poly('925840',-14,1,-20,5,-12,4)
+  r(-20,4,2,1,'333452');r(-17,3,3,1,'ffe5ad');r(12,-3,2,3,'ffcd72');r(15,-3,3,2,'ff8e88')
+  g.restore()
+  // Tiny shell by the vase.
+  g.save();g.translate(R(W*.12),147)
+  o(0,3,9,2,'e59b60')
+  icon(-6,-5,['....bbbbb....','..bbpwwwpbb..','.bpwwpwppwpb.','bpwpwpwpwpwpb','bpwwwpppwwwpb','.bbpppppppbb.','...bwwwpbb...','....bbbbb....'],{b:'b06952',w:'fff8d1',p:'ffb893'})
+  g.restore()
+ }
+ return {draw}
+}
+
+function piggyLayout(){
+ const soundOn='<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
+ const soundOff='<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>'
+ const svg=(path,n=20)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`
+ const audioIcon=on=>svg(on?soundOn:soundOff,19)
+ const check=svg('<path d="m5 12 4 4 10-10"/>',17)
+ const dots=svg('<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>')
+ const cross=svg('<path d="M5 5l14 14M19 5 5 19"/>')
+ const star=svg('<path d="M8 2v12M2 8h12M17 13v8M13 17h8"/>',16)
+ const names={butter:'奶油黄',sky:'晴空蓝',peach:'蜜桃粉'}
+ const choices=(el)=>`<div class="bp-swatchset" role="group" aria-label="纸条颜色" id="${el}">${Object.keys(names).map(c=>`<button type="button" data-paper="${c}" aria-label="${names[c]}" title="${names[c]}" aria-pressed="false"><i data-shade="${c}">${check}</i></button>`).join('')}</div>`
+ const avatar=(who,size=22)=>Ink.i(who==='oliver'?'maker':'person',size)
+ const scene=`<div class="bp-stage">
+  <canvas aria-hidden="true" class="bp-sea"></canvas>
+  <canvas aria-hidden="true" class="bp-sill"></canvas>
+  <button type="button" class="bp-pig" aria-label="摸摸金猪" title="摸摸金猪"><canvas aria-hidden="true"></canvas></button>
+  <canvas class="bp-stars" aria-hidden="true"></canvas>
+  <button class="bp-sound" type="button" aria-label="投递音效" title="投递音效" aria-pressed="true">${audioIcon(true)}</button>
+ </div>`
+ const main=`<section id="bpBank" hidden aria-labelledby="bpTitle">
+ <div class="bp-board">
+  <section class="bp-left">
+   ${scene}
+   <form id="bpComposer" autocomplete="off">
+    <div class="bp-heading"><h1 id="bpTitle">想一起做的事</h1><span id="bpConfirmation" role="status"></span></div>
+    <div class="bp-info"><span>${owner?'你和 Liam':'你和 Oliver'} 的共同清单</span>
+     <button id="bpSync" type="button" title="重新连接清单"><i></i><span role="status">正在连接</span></button></div>
+    <div class="bp-pad" data-shade="butter">
+     <textarea id="bpText" rows="2" enterkeyhint="send" aria-label="想一起做的事，最多八十字" placeholder="想和 Liam 一起做什么？" maxlength="240" spellcheck="false"></textarea>
+     <span class="bp-count">0 / 80</span>
+    </div>
+    <div class="bp-tools">${choices('bpColors')}
+     <button type="submit" id="bpSend" class="bp-send">${piggyIcon('post',23)}<span>投进金猪</span></button>
+    </div>
+    <div class="bp-warning" role="alert" hidden></div>
+   </form>
+   <div class="bp-flight" aria-hidden="true" hidden>
+    <div class="bp-airpaper" data-shade="butter">
+      <span class="bp-script"></span><i class="bp-fold-a"></i><i class="bp-fold-b"></i><i class="bp-fold-c"></i><i class="bp-seal">${piggyIcon('heart',40)}</i>
+    </div>
+   </div>
+  </section>
+  <section class="bp-right" aria-label="两个人的清单">
+   <div class="bp-tabs">
+    <div role="group" aria-label="筛选纸条">
+     <button type="button" data-filter="want" aria-pressed="true">想做的 <span>0</span></button>
+     <button type="button" data-filter="done" aria-pressed="false">已完成 <span>0</span></button>
+    </div>
+    <button type="button" id="bpDraw">${piggyIcon('draw',21)} 抽一张</button>
+   </div>
+   <div id="bpPile" role="list" aria-label="纸条清单"></div>
+   <div class="bp-footer"><span id="bpLocality">勾一下就能完成，点纸条可以看详情。</span></div>
+  </section>
+ </div>
+ <div id="bpLive" aria-live="polite" aria-atomic="true" class="bp-sr"></div>
+ <div id="bpToast" role="status" hidden></div>
+ </section>`
+ return {main,cross,avatar,names,choices,check,dots,star,audioIcon}
+}
+
+// An input-sized page lifts off the pad, creases twice in the air, and
+// crosses a mask at the pig's real slot. All positions are in pane coordinates.
+function seasideMotion(bank,prefs,layout){
+ const within=s=>bank.querySelector(s)
+ const pane=within('.bp-left'),stage=within('.bp-stage'),body=within('.bp-pig')
+ const sky=makeCoast(within('.bp-sea')),ledge=windowLedge(within('.bp-sill')),pig=piggySprite(body.querySelector('canvas'))
+ const effects=within('.bp-stars'),fx=piggyBrush(effects)
+ const sound=within('.bp-sound'),air=within('.bp-flight'),paper=within('.bp-airpaper'),script=within('.bp-script')
+ const foldA=within('.bp-fold-a'),foldB=within('.bp-fold-b'),foldC=within('.bp-fold-c'),seal=within('.bp-seal')
+ const pad=within('.bp-pad'),less=matchMedia('(prefers-reduced-motion: reduce)')
+ const clamp=x=>Math.min(1,Math.max(0,x)),lerp=(a,b,t)=>a+(b-a)*t,sq=x=>x*x
+ const cubic=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2
+ const ramp=(t,a,b)=>clamp((t-a)/(b-a)),ease=(t,a,b)=>cubic(ramp(t,a,b))
+ let frame=0,lastPaint=-1000,started=performance.now(),audioContext=null,moment=null
+ let pat=-5000,sizing,visible=false,touchState=0,geometry,needSize=true,hideTime=null
+ function audioReady(){
+  if(!prefs.option('sound'))return
+  try{
+   const Audio=window.AudioContext||window.webkitAudioContext
+   if(!Audio)return
+   if(!audioContext)audioContext=new Audio()
+   if(audioContext.state==='suspended')audioContext.resume().catch(()=>{})
+  }catch{}
+ }
+ function chime(notes,volume=.055){
+  if(!audioContext||!prefs.option('sound'))return
+  try{for(const [delay,freq,length] of notes){
+   const a=audioContext,at=a.currentTime+delay
+   const oscillator=a.createOscillator(),level=a.createGain()
+   oscillator.type='sine';oscillator.frequency.value=freq
+   level.gain.setValueAtTime(0.0001,at)
+   level.gain.exponentialRampToValueAtTime(volume,at+.011)
+   level.gain.exponentialRampToValueAtTime(.0001,at+length)
+   oscillator.connect(level);level.connect(a.destination)
+   oscillator.start(at);oscillator.stop(at+length+.03)
+  }}catch{}
+ }
+ function rustle(){
+  if(!audioContext||!prefs.option('sound'))return
+  try{
+   const a=audioContext,b=a.createBuffer(1,Math.round(a.sampleRate*.2),a.sampleRate),samples=b.getChannelData(0)
+   let prev=0
+   for(let i=0;i<samples.length;i++){
+    const f=i/samples.length,noise=Math.random()*2-1
+    samples[i]=(noise-prev)*Math.sin(f*Math.PI)**2*(.021+.012*Math.sin(f*9));prev=noise
+   }
+   const node=a.createBufferSource(),filter=a.createBiquadFilter()
+   filter.type='bandpass';filter.frequency.value=2350;filter.Q.value=.53
+   node.buffer=b;node.connect(filter);filter.connect(a.destination);node.start()
+  }catch{}
+ }
+ function reflectSound(){
+  const on=prefs.option('sound')
+  sound.setAttribute('aria-pressed',String(on));sound.title=on?'关闭投递音效':'打开投递音效'
+  sound.innerHTML=layout.audioIcon(on)
+ }
+ sound.onclick=()=>{
+  try{prefs.preference('sound',!prefs.option('sound'))}catch{return}
+  reflectSound();audioReady();chime([[0,880,.22]],.038)
+ }
+ function measure(){
+  const w=stage.clientWidth,h=stage.clientHeight
+  if(!w||!h)return
+  const s=pane.getBoundingClientRect(),p=pad.getBoundingClientRect()
+  const pw=body.offsetWidth,ph=body.offsetHeight
+  const slotX=w/2+pw*(59/134-.5),slotY=h*.917-ph*(1-19/98)
+  const dx=p.left-s.left,dy=p.top-s.top
+  geometry={w,h,slotX,slotY,pw,ph,x:dx+p.width/2,y:dy+p.height/2,paperW:p.width,paperH:p.height,paneH:s.height}
+  ledge.draw(w,h)
+  const newWidth=Math.round(w*170/h)
+  if(effects.width!==newWidth){effects.width=newWidth;effects.height=170;fx.g.imageSmoothingEnabled=false}
+  needSize=false
+ }
+ const heart=['.aa.aa.','arfafra','awrrrra','arrrrra','.abbba.','..aba..','...a...']
+ function bits(t,j,k){
+  const W=effects.width,H=effects.height,round=Math.round
+  const x=geometry.slotX*W/geometry.w,y=geometry.slotY*H/geometry.h
+  fx.g.clearRect(0,0,W,H)
+  if(!less.matches){
+   for(const [dx,dy,i] of [[-60,7,0],[70,41,2.5],[-44,-7,1.8],[55,-1,4.8]]){
+    const sz=Math.max(0,(Math.cos(1.7*t+i)-.46)*9)
+    if(sz>.6)fx.spark(x+dx,y+dy+2*Math.cos(t*1.2+i),sz,'fff695','fffef0')
+   }
+  }
+  // Two rings of sparks leave the rim as the letter goes under it.
+  const span=j>=0?j:k
+  if(span<0||span>1)return
+  for(let i=0;i<18;i++){
+   const a=(i*2.39996)%(Math.PI*2)
+   const f=clamp((span-(i%3)*.052)*1.2)
+   const xx=x+Math.cos(a)*(8+(35+i%5*7)*(1-sq(1-f))), yy=y-(27+Math.sin(a)*19)*(1-sq(1-f))+f*f*39
+   if(f<=0||f>=1)continue
+   const size=Math.sin(f*Math.PI)*(i%4===0?6:i%3===0?4:2.5)
+   fx.spark(xx,yy,size,i%3===1?'fffac9':'ffbf24','ffffff')
+  }
+  if(span>.035&&span<.9){
+   const u=clamp((span-.035)/.865),z=1+Math.round(1.75*Math.sin(u*Math.PI)**.5)
+   fx.g.save();fx.g.translate(round(x+Math.sin(u*5)*4-3.5*z),round(y-14-30*(1-sq(1-u))-3*z))
+   fx.g.scale(z,z);fx.icon(0,0,heart,{a:'b83d34',r:'ff6f5c',f:'ff9d79',b:'ed4352',w:'fff5cb'});fx.g.restore()
+  }
+ }
+ function fly(t){
+  const {w,x,y,slotX,slotY,pw,paperW,paperH,paneH}=geometry
+  const up=ramp(t,.075,.91),v=cubic(up)
+  const gather=ease(t,0,.23),shrink=ease(t,.78,1.21),near=ease(t,1.425,1.76)
+  const travel=ramp(t,1.56,1.965),fall=travel*travel
+  const atSky=1-shrink,reach=slotY-Math.min(slotY*.49,61)
+  const wSeal=pw*.225,hSeal=wSeal*.68
+  const highH=Math.min(slotY*.71,78),highW=Math.min(w*.70,308)
+  const closedW=Math.min(130,w*.30),closedH=closedW*.56
+  const W=lerp(lerp(lerp(paperW,highW,1-sq(1-v)),closedW,shrink),wSeal,near)
+  const H=lerp(lerp(lerp(paperH,highH,v),closedH,shrink),hSeal,near)
+  const arc=lerp(x,slotX,v)-w*.075*Math.sin(v*Math.PI)+Math.sin(t*10)*3*shrink*(1-near)
+  const altitude=lerp(y,reach,v)-8*Math.sin(gather*Math.PI)-4*Math.sin(t*5)*shrink*(1-near)+fall*(slotY-reach+hSeal*.9)
+  const angle=-12*Math.sin(v*Math.PI)+6*Math.sin(v*1.2*Math.PI)*atSky+5*Math.sin(t*9.8)*shrink*(1-near)
+  const theta=angle*Math.PI/180,cs=Math.abs(Math.cos(theta)),sn=Math.abs(Math.sin(theta))
+  const margin=(W*cs+H*sn)*.5+5, top=(H*cs+W*sn)*.5+5
+  const cx=Math.max(margin,Math.min(arc,w-margin)),cy=Math.max(altitude,top)
+  const fold=ease(t,.76,1.055),close=ease(t,.93,1.21)
+  const s=paper.style
+  s.width=paperW+'px';s.height=paperH+'px'
+  s.transform=`translate3d(${cx-paperW/2}px,${cy-paperH/2}px,0) rotate(${angle}deg) scale(${W/paperW},${H/paperH})`
+  s.borderRadius=(12-7*shrink)+'px'
+  s.boxShadow=`0 ${6+gather*14}px ${8+gather*20}px rgba(43,40,26,${.09+.12*gather})`
+  const fp=fold*100
+  foldA.style.clipPath=`polygon(0 0, ${fp*.51}% 53%, 0 100%)`
+  foldB.style.clipPath=`polygon(100% 0, ${100-fp*.51}% 53%, 100% 100%)`
+  foldC.style.clipPath=`polygon(0 0, 100% 0, 50% ${close*68}%)`
+  seal.style.opacity=String(ease(t,1.075,1.215))
+  const scale=H/40*(.71+.13*Math.sin(Math.PI*ramp(t,1.12,1.42))+.19*near)
+  seal.style.transform=`translate(-50%,-50%) scale(${scale*paperW/W},${scale*paperH/H})`
+  script.style.opacity=String(1-ease(t,.69,.89))
+  script.style.fontSize=(17+v*7)+'px'
+  paper.style.opacity=String(1-ease(t,1.91,1.965))
+  air.style.clipPath=t>1.28?`inset(0px 0px ${Math.max(0,paneH-slotY-1)}px 0px)`:'none'
+ }
+ function runFrame(ms,force=false){
+  frame=0
+  if(!visible||document.hidden)return
+  if(needSize||!geometry)measure()
+  if(!geometry)return
+  if(!force&&!moment&&!less.matches&&ms-pat>900&&ms-lastPaint<52){frame=requestAnimationFrame(runFrame);return}
+  const reduce=less.matches,t=reduce?1.15:(ms-started)/1000
+  if(force||ms-lastPaint>55){sky.draw(.18+t);lastPaint=ms}
+  const sec=moment?(ms-moment.start)/1000:-1
+  const joy=sec<1.85?-1:(sec-1.85)/.735,pp=(ms-pat)/800
+  const pulse=(x)=>x<0||x>=1?0:Math.sin(Math.PI*x)
+  const touch=pulse(pp),happy=pulse(joy)
+  const drop=joy<0?0:Math.sin(joy*13)*Math.exp(-joy*3.9)
+  const squish=(drop*.18+touch*Math.cos(pp*8)*.065)*(reduce?0:1)
+  const bob=reduce?0:-geometry.ph*(Math.max(0,-drop)*.16+touch*.046)
+  body.style.transform=`translate(-50%,${bob}px) scale(${1+squish*.74},${1-squish}) rotate(${touch*Math.cos(pp*7)*4}deg)`
+  pig.draw(t,happy,touch)
+  bits(t,joy,pp)
+  if(moment){
+   fly(sec)
+   if(sec>.78&&!moment.fold){moment.fold=true;rustle()}
+   if(sec>=1.865&&!moment.hit){
+    moment.hit=true;moment.deposit()
+    chime([[0,880,.19],[.072,1318.5,.28],[.157,1760,.38]],.049)
+   }
+   if(sec>=2.6)finish()
+  }
+  if(!reduce||moment||touch>0)frame=requestAnimationFrame(runFrame)
+ }
+ function paint(){cancelAnimationFrame(frame);runFrame(performance.now(),true)}
+ function finish(){
+  if(!moment)return
+  const m=moment;moment=null
+  air.hidden=true;pad.classList.remove('bp-lifted')
+  if(!m.hit)m.deposit()
+  m.end()
+ }
+ function send(note,deposit,end){
+  if(moment)finish()
+  if(less.matches){deposit();chime([[0,1046,.22]],.025);end();return}
+  needSize=true;measure()
+  if(!geometry){deposit();end();return}
+  script.textContent=note.body;paper.dataset.shade=note.color
+  moment={start:performance.now(),deposit,end}
+  pad.classList.add('bp-lifted');air.hidden=false
+  rustle();paint()
+ }
+ function tap(){
+  if(moment)return
+  audioReady()
+  pat=performance.now()
+  if(!less.matches)paint()
+  else{pig.draw(1,1,1);setTimeout(()=>pig.draw(1),360)}
+  chime([[0,587,.15],[.08,784,.24]],.04)
+ }
+ body.onclick=tap
+ function changed(){needSize=true;if(visible)paint()}
+ sizing=new ResizeObserver(changed);sizing.observe(stage);sizing.observe(pad);sizing.observe(pane)
+ window.addEventListener('resize',changed)
+ less.addEventListener?.('change',()=>{if(less.matches)finish();paint()})
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hideTime=performance.now();cancelAnimationFrame(frame)}
+  else{if(moment&&hideTime)moment.start+=performance.now()-hideTime;hideTime=null;if(visible)paint()}
+ })
+ function activate(active){
+  if(active===visible)return
+  visible=active
+  if(!active){cancelAnimationFrame(frame);finish();return}
+  needSize=true;paint()
+ }
+ reflectSound()
+ return {send,tap,finish,activate,reflectSound,audioReady,chime,get moving(){return !!moment}}
+}
+
+// A separate, authenticated RTDB stream. Keep shared data in memory, not in
+// calendar exports, previews, the public bundle, or this browser's storage.
+function sharedSlips(who){
+ const path='together/'+channel,colors=['butter','sky','peach'],people=['oliver','liam']
+ const rowId=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+ const soundKey='lc.piggy.sound.v1.'+who
+ const timestamp={'.sv':'timestamp'},rows=new Map(),seenDeletes=new Set()
+ const valid=(k,x)=>rowId.test(k)&&x&&people.includes(x.author)&&colors.includes(x.color)&&
+   Number.isSafeInteger(x.created)&&Number.isSafeInteger(x.rev)&&x.rev>=1&&typeof x.done==='boolean'&&
+   typeof x.body==='string'&&x.body.trim().length>0&&x.body.length<=160&&
+   (x.done?people.includes(x.by)&&Number.isSafeInteger(x.doneAt):x.doneAt===0&&x.by==='')
+ let sound=true,active=false,epoch=0,request=0,failures=0,controller,retry,poll,expiry,watchdog
+ let emit=()=>{},state='loading',ready=false,changeNumber=0
+ try{sound=localStorage.getItem(soundKey)!=='off'}catch{}
+ function setState(next){if(state!==next){state=next;emit('state')}}
+ function setOne(k,x){
+  if(!rowId.test(k))return false
+  if(x===null){
+   if(rows.has(k))seenDeletes.add(k)
+   return rows.delete(k)
+  }
+  if(!valid(k,x)||seenDeletes.has(k)||rows.get(k)?.rev>=x.rev)return false
+  rows.set(k,{...x,id:k})
+  return true
+ }
+ function event(k,x){
+  if(setOne(k,x)){changeNumber++;emit('rows',k)}
+ }
+ function reset(value){
+  const data=value||{}
+  let changed=!ready
+  for(const id of rows.keys())if(!Object.hasOwn(data,id)){rows.delete(id);changed=true}
+  for(const [id,x] of Object.entries(data))changed=setOne(id,x)||changed
+  ready=true
+  if(changed){changeNumber++;emit('rows')}
+ }
+ const alive=seq=>active&&seq===epoch&&!document.hidden
+ function stop(){
+  epoch++;request++
+  clearTimeout(retry);clearTimeout(poll);clearTimeout(expiry);clearTimeout(watchdog)
+  controller?.abort();controller=null
+ }
+ function locked(){
+  stop();rows.clear();ready=false;changeNumber++
+  setState('denied');emit('rows')
+ }
+ async function refresh(seq){
+  const revision=changeNumber,n=++request
+  try{
+   const snapshot=await database(path,{timeout:7000})
+   if(!alive(seq)||n!==request||state==='live')return
+   if(changeNumber===revision)reset(snapshot.value)
+   setState('slow')
+  }catch(e){
+   if(!alive(seq)||n!==request)return
+   if(e.denied){locked();return}
+   setState('retrying')
+  }
+  if(alive(seq)&&state!=='live')poll=setTimeout(()=>refresh(seq),state==='slow'?3200:6500)
+ }
+ // Firebase sends the first snapshot as put at "/", then a relative path per
+ // mutation. Full snapshots and single-row puts are sufficient for our writes.
+ // A multi-path update or unexpected format restarts from a full snapshot.
+ function consume(kind,value){
+  if(kind==='keep-alive'||kind==='message')return
+  if(kind==='cancel')throw Object.assign(Error('permission'),{denied:true})
+  if(kind==='auth_revoked')throw Error('expired')
+  if(!['put','patch'].includes(kind)||typeof value?.path!=='string')throw Error('resnapshot')
+  const bits=value.path.split('/').filter(Boolean)
+  if(!bits.length&&kind==='put'){reset(value.data);return}
+  if(!ready)throw Error('resnapshot')
+  if(!bits.length&&kind==='patch'){
+   for(const [k,v] of Object.entries(value.data||{})){
+    if(!rowId.test(k))throw Error('resnapshot')
+    event(k,v)
+   }
+   return
+  }
+  if(bits.length!==1||!rowId.test(bits[0]))throw Error('resnapshot')
+  const k=bits[0],x=kind==='patch'?{...rows.get(k),...value.data}:value.data
+  if(x!==null&&!valid(k,x))throw Error('resnapshot')
+  event(k,x)
+ }
+ async function startStream(seq){
+  const ctl=controller=new AbortController()
+  const arm=ms=>{clearTimeout(watchdog);watchdog=setTimeout(()=>ctl.abort(),ms)}
+  arm(10500)
+  let reader
+  try{
+   const stream=await database(path,{stream:true,signal:ctl.signal})
+   if(!alive(seq)){await stream.cancel();return}
+   reader=stream.getReader()
+   // WebKit can reject the closed promise even after an intentional
+   // cancellation. The read loop below handles actual stream failures.
+   reader.closed.catch(()=>{})
+   const decoder=new TextDecoder()
+   let buffer='',primed=false
+   while(alive(seq)){
+    const chunk=await reader.read()
+    if(!alive(seq))return
+    if(chunk.done)throw Error('eof')
+    buffer+=decoder.decode(chunk.value,{stream:true})
+    buffer=buffer.replace(/\r\n/g,'\n')
+    let at
+    while((at=buffer.indexOf('\n\n'))>=0){
+     const block=buffer.slice(0,at);buffer=buffer.slice(at+2)
+     let kind='message',lines=[]
+     for(const line of block.split('\n')){
+      if(line.startsWith('event:'))kind=line.slice(6).trim()
+      if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())
+     }
+     if(!lines.length)continue
+     const value=JSON.parse(lines.join('\n'))
+     consume(kind,value)
+     if(!primed&&kind==='put'&&value.path==='/'){
+      primed=true;failures=0;request++;clearTimeout(poll);setState('live')
+      // Re-enter via accessToken() periodically. This also works in a window
+      // receiving short-lived grants from the creator's studio.
+      expiry=setTimeout(connect,28*60*1000)
+     }
+    }
+    if(primed)arm(90000)
+   }
+  }catch(err){
+   if(!alive(seq))return
+   if(err.denied){locked();return}
+   clearTimeout(watchdog);clearTimeout(expiry);ctl.abort()
+   failures++
+   if(state!=='slow')setState('retrying')
+   clearTimeout(poll);refresh(seq)
+   retry=setTimeout(connect,Math.min(60000,2300*2**Math.min(failures-1,5)))
+  }finally{
+   if(reader)try{await reader.cancel()}catch{}
+  }
+ }
+ function connect(){
+  stop()
+  if(!active||document.hidden)return
+  if(!navigator.onLine){setState('offline');return}
+  if(state!=='slow')setState(ready?'retrying':'loading')
+  const seq=epoch
+  // Keep serving snapshots when a network buffers streaming responses.
+  if(state==='slow')refresh(seq)
+  else poll=setTimeout(()=>refresh(seq),3500)
+  startStream(seq)
+ }
+ function visible(value){
+  if(active===value)return
+  active=value;failures=0;connect()
+ }
+ window.addEventListener('online',connect)
+ window.addEventListener('offline',connect)
+ document.addEventListener('visibilitychange',connect)
+ // End the protected stream before the old document loses its origin on
+ // a reload. A canceled navigation can safely reconnect on the next tick.
+ window.addEventListener('beforeunload',()=>{if(active){stop();setTimeout(connect,800)}})
+ window.addEventListener('pagehide',()=>{active=false;stop();rows.clear();seenDeletes.clear()})
+ function errorMessage(e){
+  if(e?.denied)return '无法更新清单，请重新登录后再试。'
+  if(e?.status===412||e?.conflict)return '对方刚更新了这张纸条，请看一下最新内容。'
+  if(!navigator.onLine)return '网络已断开，恢复连接后再试。'
+  return '还没能确认保存结果，请检查连接后重试。'
+ }
+ async function current(k){
+  const result=await database(path+'/'+k,{headers:{'X-Firebase-ETag':'true'},timeout:10000})
+  if(result.value&&!result.tag)throw Error('etag')
+  event(k,result.value)
+  return result
+ }
+ // Each mutation is a conditional write on one note. Never overwrite the
+ // collection. Compare revisions as well as ETags to act on what was shown.
+ async function save(k,record,tag){
+  let value
+  try{
+   value=(await database(path+'/'+k,{method:'PUT',value:record,headers:{'if-match':tag},timeout:11000})).value
+  }catch(e){
+   if(e.denied)throw e
+   // Lost acknowledgment, or a race: verify before reporting failure. Never
+   // resend a toggle as its inverse or create a second ID for the same retry.
+   let check
+   try{check=(await current(k)).value}catch{throw e}
+   if(!record&&!check)return null
+   if(!record||!check||check.rev!==record.rev||check.body!==record.body||
+      check.author!==record.author||check.color!==record.color||check.done!==record.done||check.by!==record.by)throw e
+   value=check
+  }
+  if(value!==null&&!valid(k,value))throw Error('invalid result')
+  event(k,value)
+  return value===null?null:{...value,id:k}
+ }
+ async function add(id,body,color){
+  try{
+   if(!navigator.onLine)throw Error('offline')
+   return await save(id,{author:who,body,color,created:timestamp,rev:1,done:false,by:'',doneAt:0},'null_etag')
+  }catch(e){throw Error(errorMessage(e))}
+ }
+ async function change(original,action,body,color){
+  const k=original.id
+  if(!rowId.test(k)||!['toggle','edit','remove'].includes(action))throw Error('请重新打开纸条。')
+  if(action!=='toggle'&&who!==original.author)throw Error('只有作者能改写或删除纸条。')
+  try{
+   if(!navigator.onLine)throw Error('offline')
+   const {value,tag}=await current(k)
+   if(!value||value.rev!==original.rev)throw {conflict:true}
+   if(action==='remove')return await save(k,null,tag)
+   const fields=action==='toggle'?{done:!value.done,by:value.done?'':who,doneAt:value.done?0:timestamp}:{body,color}
+   return await save(k,{...value,...fields,rev:value.rev+1},tag)
+  }catch(e){throw Error(errorMessage(e))}
+ }
+ return {add,change,visible,colors,connect,read:()=>Array.from(rows.values()),
+  get state(){return state},get ready(){return ready},
+  subscribe:fn=>{emit=fn},option:()=>sound,
+  preference:(_,on)=>{sound=on;try{localStorage.setItem(soundKey,on?'on':'off')}catch{}}}
+}
+
+function mountPiggy(root){
+ const who=owner?'oliver':'liam',store=sharedSlips(who),ui=piggyLayout()
+ const pending=new Set(),syncTitle={loading:'正在连接',live:'实时同步中',retrying:'重新连接中',offline:'已离线',slow:'定时同步中',denied:'请重新登录'}
+ root.querySelector('#lcMain').insertAdjacentHTML('afterend',ui.main)
+ const panel=root.querySelector('#bpBank')
+ const find=s=>panel.querySelector(s),many=s=>[...panel.querySelectorAll(s)]
+ const motion=seasideMotion(panel,store,ui)
+ const pad=find('.bp-pad'),text=find('#bpText'),count=find('.bp-count'),send=find('#bpSend')
+ const pile=find('#bpPile'),draw=find('#bpDraw'),sync=find('#bpSync')
+ const announce=find('#bpLive'),error=find('.bp-warning'),confirmation=find('#bpConfirmation')
+ const toast=find('#bpToast'),box=document.createElement('dialog')
+ box.id='bpDialog';box.setAttribute('aria-labelledby','bpDialogTitle');document.body.append(box)
+ const within=s=>box.querySelector(s)
+ const whoName={oliver:'Oliver',liam:'Liam'}
+ const draftKey='lc.together.draft.1.'+who
+ const clean=v=>v.replace(/[\u200B\uFEFF]/gu,'').trim().replace(/\s+/gu,' ')
+ const length=v=>Array.from(v).length
+ const activeOnly=()=>store.read().filter(row=>!row.done&&row.id!==awaiting)
+ const dateFmt=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric',timeZone:'Asia/Singapore'})
+ let filter='want',currentColor=owner?'butter':'sky',running=false,view=false
+ let toastTimeout,confirmationTimeout,currentDialog=null,awaiting,attempt,dialogBusy=false
+ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+ function loadDraft(){
+  try{
+   const d=JSON.parse(sessionStorage.getItem(draftKey)||'null')
+   if(!d||typeof d.body!=='string'||!store.colors.includes(d.color))return
+   currentColor=d.color;text.value=d.body.slice(0,240)
+   if(d.id&&/^[a-f0-9-]{36}$/.test(d.id))attempt={id:d.id,body:clean(text.value),color:d.color}
+  }catch{}
+ }
+ function say(msg){announce.textContent=msg}
+ function warning(msg=''){error.hidden=!msg;error.textContent=msg}
+ function remember(){
+  try{
+   if(!text.value){sessionStorage.removeItem(draftKey);return}
+   const same=attempt?.body===clean(text.value)&&attempt.color===currentColor
+   sessionStorage.setItem(draftKey,JSON.stringify({body:text.value,color:currentColor,id:same?attempt.id:''}))
+  }catch{}
+ }
+ function feedback(msg,undo){
+  clearTimeout(toastTimeout)
+  toast.replaceChildren(document.createTextNode(msg));toast.hidden=false
+  if(undo){
+   const button=document.createElement('button')
+   button.textContent='撤销'
+   button.onclick=()=>{toast.hidden=true;undo()}
+   toast.append(button)
+  }
+  toastTimeout=setTimeout(()=>{toast.hidden=true},undo?5500:3000)
+ }
+ function confirmSaved(){
+  clearTimeout(confirmationTimeout)
+  confirmation.innerHTML=ui.check
+  confirmation.append(' 已存好')
+  confirmationTimeout=setTimeout(()=>{confirmation.textContent=''},2400)
+ }
+ function markColor(field,color){
+  for(const b of field.querySelectorAll('button[data-paper]'))b.setAttribute('aria-pressed',String(b.dataset.paper===color))
+ }
+ function updateDraft(){
+  const n=length(clean(text.value))
+  count.textContent=n+' / 80';count.classList.toggle('over',n>80)
+  pad.dataset.shade=currentColor
+  pad.classList.toggle('is-empty',!n)
+  text.setAttribute('aria-invalid',String(n>80))
+  markColor(find('#bpColors'),currentColor)
+  if(n>80)warning('再缩短 '+(n-80)+' 个字就能放进去了。')
+  else warning()
+  remember()
+ }
+ function showSync(){
+  const state=store.state
+  sync.dataset.state=state
+  sync.querySelector('span').textContent=syncTitle[state]
+  find('#bpLocality').textContent=({denied:'请退出后重新登录，纸条不会公开。',offline:'连接已断开，恢复后会重新同步。',retrying:'正在恢复连接，点状态可重试。',slow:'网络不稳定，暂时每隔几秒更新一次。'})[state]||'勾选表示完成，点开纸条可以看详情。'
+  find('#bpLocality').classList.toggle('warning',state==='offline'||state==='denied')
+ }
+ sync.onclick=()=>{store.connect();showSync()}
+ find('#bpColors').onclick=e=>{
+  const b=e.target.closest('button[data-paper]')
+  if(!b||running)return
+  currentColor=b.dataset.paper;updateDraft()
+ }
+ text.oninput=()=>{updateDraft();confirmation.textContent=''}
+ text.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&!e.shiftKey&&!e.repeat){e.preventDefault();if(!running)find('#bpComposer').requestSubmit()}
+ }
+ function setBusy(busy){
+  running=busy
+  find('#bpComposer').setAttribute('aria-busy',String(busy))
+  send.disabled=busy;text.readOnly=busy
+  for(const b of many('#bpColors button'))b.disabled=busy
+  send.innerHTML=piggyIcon('post',23)+'<span>'+(busy?'投递中…':'投进金猪')+'</span>'
+
+ }
+ const authorLine=(x,full=false)=>{
+  const word=x.author===who?'我':whoName[x.author]
+  const by=x.by===who?'我':whoName[x.by]
+  const when=dateFmt.format(x.created)
+  const author=full?whoName[x.author]:word
+  const details=x.done?[(full?author+' · '+when:author)+' 写下',by+' '+dateFmt.format(x.doneAt)+' 勾选']:[author,when]
+  return `<span class="bp-by">${ui.avatar(x.author,18)}<span>${details[0]}</span><i></i><span>${details[1]}</span></span>`
+ }
+ function card(x){
+  return `<article class="bp-slip${x.done?' bp-checked':''}" role="listitem" data-slip="${x.id}" data-shade="${x.color}" aria-busy="${pending.has(x.id)}">
+   <button type="button" data-toggle="${x.id}" role="checkbox" aria-checked="${x.done}" aria-label="${esc(x.body)}" title="${x.done?'放回想做的事':'标记为已完成'}"><span>${ui.check}</span></button>
+   <button class="bp-read" data-read="${x.id}" type="button" aria-label="查看纸条 · ${esc(x.body)}"><b dir="auto">${esc(x.body)}</b>${authorLine(x)}</button>
+   <button class="bp-more" type="button" data-read="${x.id}" aria-label="${x.author===who?'编辑或删除纸条':'查看详情'} · ${esc(x.body)}">${ui.dots}</button>
+   </article>`
+ }
+ function render(fresh){
+  const rows=store.read().filter(x=>x.id!==awaiting)
+  const list=rows.filter(x=>x.done===(filter==='done')).sort((a,b)=>filter==='done'?b.doneAt-a.doneAt:b.created-a.created)
+  const open=rows.filter(x=>!x.done).length
+  for(const button of many('[data-filter]')){
+   button.setAttribute('aria-pressed',String(button.dataset.filter===filter))
+   button.querySelector('span').textContent=button.dataset.filter==='want'?open:rows.length-open
+  }
+  draw.disabled=!open||!!awaiting
+  showSync()
+  if(!store.ready){
+   const waiting=store.state==='loading'
+   pile.innerHTML=`<div class="bp-loading" role="status">${waiting?'正在打开金猪…':store.state==='denied'?'暂时无法打开清单，请重新登录。':'暂时连不上清单。'}${waiting?'':'<button class="bp-retry" data-reconnect type="button">重新连接</button>'}</div>`
+   return
+  }
+  if(list.length){
+   const keep=pile.scrollTop
+   pile.innerHTML=list.map(card).join('')
+   if(fresh){
+    const el=pile.querySelector('[data-slip="'+fresh+'"]')
+    el?.classList.add('bp-new')
+    pile.scrollTop=0
+   }else pile.scrollTop=keep
+  }else{
+   pile.innerHTML=`<div class="bp-empty">${filter==='want'?piggyIcon('post',54):piggyIcon('heart',54)}
+    <b>${filter==='want'?(rows.length?'清单上的事都做完啦':'还没有纸条'):'还没有完成的事'}</b>
+    <p>${filter==='want'?'写下下一件想一起做的事吧。':'做完一件，勾一下纸条前的小方框。'}</p>
+    ${filter==='want'?'<button type="button" data-start>写一张</button>':''}</div>`
+  }
+ }
+ function chooseFilter(name){filter=name;render();pile.scrollTop=0}
+ for(const b of many('[data-filter]'))b.onclick=()=>chooseFilter(b.dataset.filter)
+ function lockPerspective(){
+  const rect=find('.bp-stage').getBoundingClientRect()
+  const space=window.innerHeight-(window.innerWidth<=960?67:0)
+  const top=window.scrollY+rect.top
+  if(top+rect.height<=space) {
+   if(window.scrollY>0)window.scrollTo({top:0,behavior:'instant'})
+  }else if(rect.top<0||rect.bottom>space){
+   window.scrollTo({top:Math.max(0,top+rect.height*.46-space*.44),behavior:'instant'})
+  }
+ }
+ find('#bpComposer').onsubmit=async e=>{
+  e.preventDefault();if(running)return
+  const body=clean(text.value)
+  if(!body){warning('先写一件想一起做的事吧。');text.setAttribute('aria-invalid','true');text.focus();return}
+  if(length(body)>80){updateDraft();text.focus();return}
+  // Reuse the ID until this exact draft is acknowledged. A lost response or
+  // refresh can then be retried without writing a second copy of the note.
+  if(attempt?.body!==body||attempt.color!==currentColor)attempt={id:crypto.randomUUID(),body,color:currentColor}
+  awaiting=attempt.id;remember()
+  motion.audioReady();warning();confirmation.textContent='';toast.hidden=true
+  setBusy(true);text.blur()
+  let note
+  try{note=await store.add(awaiting,body,currentColor)}
+  catch(ex){
+   awaiting=null;setBusy(false);warning(ex.message);render()
+   return
+  }
+  attempt=null
+  try{sessionStorage.removeItem(draftKey)}catch{}
+  filter='want'
+  const deposit=()=>{
+   awaiting=null;text.value='';updateDraft();render(note.id);confirmSaved()
+   say('已投进金猪，纸条「'+note.body+'」已存好。')
+  }
+  if(!view||document.hidden){deposit();setBusy(false);return}
+  lockPerspective()
+  motion.send(note,deposit,()=>setBusy(false))
+ }
+ async function activateNote(note){
+  if(pending.has(note.id))return
+  pending.add(note.id)
+  const el=pile.querySelector('[data-slip="'+note.id+'"]')
+  el?.setAttribute('aria-busy','true')
+  motion.audioReady()
+  try{
+   const next=await store.change(note,'toggle')
+   if(next.done)motion.chime([[0,659,.25],[.08,988,.36]],.04)
+   if(view)feedback(next.done?'又完成了一件事':'已放回想做的事',async()=>{
+    if(pending.has(note.id))return
+    pending.add(note.id)
+    try{await store.change(next,'toggle');filter=note.done?'done':'want';render(note.id)}
+    catch(e){feedback(e.message)}
+    finally{pending.delete(note.id);render()}
+   })
+  }catch(e){feedback(e.message)}
+  finally{pending.delete(note.id);render()}
+ }
+ function getSlip(id){return store.read().find(x=>x.id===id)}
+ pile.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.closest('[aria-busy=true]'))return
+  if(b.hasAttribute('data-reconnect')){store.connect();return}
+  if(b.hasAttribute('data-start')){text.scrollIntoView({block:'center',behavior:'instant'});text.focus({preventScroll:true});return}
+  const item=getSlip(b.dataset.toggle||b.dataset.read)
+  if(!item){render();return}
+  if(b.dataset.toggle)activateNote(item)
+  else showSlip(item)
+ })
+ function display(title,contents,buttons){
+  box.innerHTML=`<div class="bp-dialog-head"><h2 id="bpDialogTitle">${title}</h2><button aria-label="关闭" type="button" data-bp="back">${ui.cross}</button></div>${contents}<div class="bp-dialog-note" role="alert" hidden></div><div class="bp-buttons">${buttons}</div>`
+  if(!box.open)box.showModal()
+ }
+ const btn=(k,l,cls='')=>`<button type="button" data-bp="${k}" class="${cls}">${l}</button>`
+ const paperFace=x=>`<div class="bp-full" data-shade="${x.color}"><strong dir="auto">${esc(x.body)}</strong>${authorLine(x,true)}</div>`
+ function showSlip(note,random=false){
+  currentDialog={note,random}
+  const actions=random?(activeOnly().length>1?btn('again','换一张'):'')+btn('back','收好','bp-main')
+    :(note.author===who?btn('delete','删除','bp-danger')+btn('edit','改写'):'')+btn('toggle',note.done?'放回想做的事':'标记完成','bp-main')
+  display(random?'今天一起做这件？':note.done?'一起做过的事':'想一起做的事',paperFace(note),actions)
+  if(random)within('.bp-full').classList.add('bp-drawn')
+ }
+ function pickAnother(previous=''){
+  const pool=activeOnly().filter(n=>n.id!==previous&&n.id!==awaiting)
+  if(!pool.length){if(box.open)box.close();render();return}
+  const note=pool[Math.floor(Math.random()*pool.length)]
+  motion.audioReady();motion.chime([[0,523,.18],[.09,784,.25]],.035)
+  showSlip(note,true)
+ }
+ draw.onclick=()=>pickAnother()
+ function editSlip(note){
+  currentDialog={note,edit:true,color:note.color}
+  display('改写纸条',`<div class="bp-edit" data-shade="${note.color}"><textarea id="bpRewrite" maxlength="240" rows="4" aria-label="改写内容">${esc(note.body)}</textarea></div>${ui.choices('bpAltColors')}<p class="bp-edit-error" role="alert"></p>`,
+   btn('detail','取消')+btn('save','保存','bp-main'))
+  markColor(within('#bpAltColors'),note.color)
+  within('#bpRewrite').focus()
+ }
+ async function changeSlip(note,action,body,color){
+  if(dialogBusy)return
+  dialogBusy=true
+  for(const b of box.querySelectorAll('button,textarea'))b.disabled=true
+  try{
+   await store.change(note,action,body,color)
+   box.close();feedback(action==='remove'?'已删除纸条':'纸条已改好')
+  }catch(ex){
+   const line=within('.bp-dialog-note')
+   line.hidden=false;line.textContent=ex.message
+  }finally{
+   dialogBusy=false
+   for(const b of box.querySelectorAll('button,textarea'))b.disabled=false
+   render()
+  }
+ }
+ box.addEventListener('cancel',e=>{if(dialogBusy)e.preventDefault()})
+ box.addEventListener('click',e=>{
+  if(dialogBusy)return
+  if(e.target===box){
+   const r=box.getBoundingClientRect()
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)box.close()
+   return
+  }
+  const b=e.target.closest('button');if(!b||!currentDialog)return
+  const {note}=currentDialog
+  if(b.dataset.paper){
+   const color=b.dataset.paper;currentDialog.color=color
+   within('.bp-edit').dataset.shade=color;markColor(within('#bpAltColors'),color)
+   return
+  }
+  try{
+   switch(b.dataset.bp){
+    case 'back':box.close();break
+    case 'detail':showSlip(note);break
+    case 'again':pickAnother(note.id);break
+    case 'toggle':box.close();activateNote(note);break
+    case 'edit':editSlip(note);break
+    case 'save':{
+     const body=clean(within('#bpRewrite').value)
+     if(!body||length(body)>80){within('.bp-edit-error').textContent='请写 1 到 80 个字。';return}
+     changeSlip(note,'edit',body,currentDialog.color);break
+    }
+    case 'delete':
+     currentDialog.removing=true
+     display('删除这张纸条？',paperFace(note)+'<p class="bp-question">这张纸条会从两个人的清单里移除。</p>',btn('detail','取消')+btn('remove','确认删除','bp-remove'))
+     break
+    case 'remove':changeSlip(note,'remove');break
+   }
+  }catch(ex){box.close();render();feedback(ex.message)}
+ })
+ box.onclose=()=>{if(!box.open){currentDialog=null;box.replaceChildren()}}
+ store.subscribe(type=>{
+  if(!view)return
+  if(type==='state'){showSync();if(!store.ready)render();return}
+  if(!running&&attempt){
+   const saved=getSlip(attempt.id)
+   if(saved&&saved.author===who&&saved.body===attempt.body&&saved.color===attempt.color&&clean(text.value)===attempt.body){
+    attempt=null;text.value='';updateDraft();confirmSaved()
+   }
+  }
+  render()
+  if(box.open&&currentDialog&&!dialogBusy){
+   const {note,random,edit,removing}=currentDialog
+   const latest=getSlip(note.id)
+   if(!latest||random&&latest.done){box.close();feedback('这张纸条已更新。')}
+   else if(note.rev!==latest.rev){
+    if(edit||removing){
+     const alert=within('.bp-dialog-note')
+     alert.hidden=false;alert.textContent='这张纸条刚有变动。请先保留修改，再打开最新内容。'
+     within('[data-bp=save],[data-bp=remove]').disabled=true
+    }else showSlip(latest,random)
+   }
+  }
+ })
+ text.placeholder=owner?'想和 Liam 一起做什么？':'想和 Oliver 一起做什么？'
+ loadDraft();updateDraft()
+ function show(yes){
+  if(yes===view)return
+  view=yes
+  if(!yes){motion.finish();toast.hidden=true;if(box.open)box.close()}
+  panel.hidden=!yes;root.classList.toggle('bp-open',yes)
+  if(yes)render()
+  motion.activate(yes);store.visible(yes)
+ }
+ return {show}
+}
+
 // Pixel calendar takes over the presentation only. The same original editor,
 // monthly planner, shared agenda, photo window and export format remain live.
-let coast=null,coastRoute='today',island=false,coastScene=null,isleScene=null
+let piggyPanel=null,bankVisited=false
+let coast=null,coastRoute=showTogether?'together':'today',island=false,coastScene=null,isleScene=null
 let coastFrame=0,coastLast=0,artSeed='',navTemplate='',locTemplate='',isleAnchors=''
 const themeKey='liam.ui.v2.'+(owner?'creator':'guest')
 const reducedArt=matchMedia('(prefers-reduced-motion: reduce)')
@@ -877,6 +1955,11 @@ function coastMailCard(){
  return `<button class="lc-mailbox" data-lc="post"><span class="lc-post-copy"><b>${Ink.i('mail',22)} ${esc(clipText(title,25))}</b>
  <small>${esc(clipText(text,52))}</small></span>${shownCard.photo?'<img class="lc-thumb" alt="今日照片" src="'+esc(shownCard.photo)+'">':'<strong>›</strong>'}</button>`
 }
+const bankVisitKey='lc.together.opened.1.'+(owner?'creator':'guest')
+try{bankVisited=localStorage.getItem(bankVisitKey)==='yes'}catch{}
+function bankIntro(){
+ return bankVisited?'':`<button class="lc-tile lc-together-link" data-lc="together">${piggyIcon('together',30)}<span><b>一起做</b><small>写张纸条投进金猪，和 ${owner?'Liam':'Oliver'} 一起打勾。</small></span>›</button>`
+}
 function coastHandouts(){
  const count=shownCard?.photo?1:0
  const owned=gifts.filter(v=>sparkSummary?.wallet[v.id]).length
@@ -886,7 +1969,7 @@ function coastHandouts(){
     <button data-lc="album">${Ink.i('album',30)}<span>${items?items+' 张卡片':'相册'}<small>${items?'翻一翻':'查看收藏'}</small></span></button></div>`
  }
  const sub=owned?'已收藏 '+owned+' 张卡片':count?'今日照片 · 过零点收起':'查看今日照片与收藏'
- return coastMailCard()+`<button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span><b>相册</b><small>${sub}</small></span>›</button>`
+ return coastMailCard()+bankIntro()+`<button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span><b>相册</b><small>${sub}</small></span>›</button>`
 }
 function coastHome(){
  const streak=sparkSummary?.day===ordinal(today)?sparkSummary.earned:0
@@ -961,13 +2044,22 @@ function paintCoast(){
  $('#lcMap').hidden=!island;$('#lcSea').hidden=island
  $('#lcPins').hidden=!island
  $('#lcVisual').hidden=!showScene;$('#lcHome').hidden=month
- $('#lcMain').hidden=month
+ const bank=active==='together'
+ $('#lcMain').hidden=month||bank
+ if(bank&&!piggyPanel)piggyPanel=mountPiggy(coast)
+ piggyPanel?.show(bank)
+ if(bank&&!bankVisited){
+  bankVisited=true
+  try{localStorage.setItem(bankVisitKey,'yes')}catch{}
+ }
  $('#lcMonthly').hidden=!month
- $('#lcSparkCount').textContent=owner?'预览':sparkFailed?'重试':String(sparkSummary?.total??'…')
+ $('#lcSparkCount').textContent=owner?(bank?'火花':'预览'):sparkFailed?'重试':String(sparkSummary?.total??'…')
  $('#lcSparkBtn').setAttribute('aria-label','火花余额与签到记录')
- const nav=coastSteps.slice(0,released(6)?6:5).map(([id,txt])=>`<button data-lc="${id}" ${active===id?'aria-current="page"':''}>${Ink.i(id,23)}<b>${id==='gifts'&&!released(5)?'商店预告':txt}</b></button>`).join('')
+ const steps=coastSteps.slice(0,released(6)?6:5)
+ steps.splice(2,0,['together','一起做'])
+ const nav=steps.map(([id,txt])=>`<button data-lc="${id}" ${active===id?'aria-current="page"':''}>${id==='together'?piggyIcon(id,25):Ink.i(id,23)}<b>${id==='gifts'&&!released(5)?'商店预告':txt}</b></button>`).join('')
  if(navTemplate!==nav){$('#lcNav').innerHTML=nav;navTemplate=nav}
- if(!month){
+ if(!month&&!bank){
   const out=({today:coastHome,mail:mailPage,gifts:giftPage,album:albumPage})[active]()
   if(locTemplate!==out){$('#lcHome').innerHTML=out;locTemplate=out}
  }else if(locTemplate){
@@ -1024,7 +2116,7 @@ function coastEvent(event){
   case 'refresh':syncGuest().then(attend);collectSpark(true);break
   case 'search':action('search');break
   case 'calendar':case 'list':if(coastRoute==='calendar')action(actionName);else openCoast('calendar');break
-  case 'mail':case 'album':case 'gifts':case 'shop':openCoast(actionName);break
+  case 'together':case 'mail':case 'album':case 'gifts':case 'shop':openCoast(actionName);break
  }
 }
 function updateCoast(){
@@ -1037,7 +2129,7 @@ function updateCoast(){
  coast.id='lcRoot'
  const pins=coastSteps.slice(1).map(([id,label])=>'<button data-lc="'+id+'">'+label+'</button>').join('')
  coast.innerHTML=`<header class="lc-header"><div class="lc-cap"><button class="lc-brand" data-lc="today">${Ink.i('today',32)}<span>Liam <strong>Calendar</strong></span></button>
- <div><button id="lcSparkBtn" data-lc="sparks">${sparkIcon}<b id="lcSparkCount"></b></button><button class="lc-account" data-lc="account" aria-label="账户与设置">${Ink.i('maker',28)}</button></div></div>
+ <div><button id="lcSparkBtn" data-lc="sparks">${sparkIcon}<b id="lcSparkCount"></b></button><button class="lc-account" data-lc="account" aria-label="账户与设置">${Ink.i(owner?'maker':'person',28)}</button></div></div>
  <nav id="lcNav" aria-label="主要功能"></nav></header>
  <button id="lcDisconnected" data-lc="refresh" hidden></button>
  <div id="lcMain"><div id="lcVisual"><canvas id="lcSea" aria-label="灯塔前驶过一列海边电车"></canvas><canvas id="lcMap" aria-label="海岛地图"></canvas><div id="lcPins">${pins}</div></div><main id="lcHome"></main></div>

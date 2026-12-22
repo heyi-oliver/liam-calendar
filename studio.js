@@ -1,5 +1,5 @@
 import {Ink, makeCoast, makeIsle, memoryPrint} from './artwork.js?v=86fb1f82e4ce'
-export async function start({database, channel, owner, editingPlan, openAuthorized}) {
+export async function start({database, channel, owner, editingPlan, openAuthorized, showTogether=false}) {
 // An original miniature lakeside palace. One shared pixel landscape goes
 // from daytime on the paper to moonlight in the show and on the calendar.
 function wishLandscape(w,h,day,banner){
@@ -922,6 +922,7 @@ async function loadInbox(){
  }catch{pane.textContent='暂时无法读取留言，请稍后刷新。'}
 }
 $('#reloadInbox').onclick=loadInbox
+$('#openTogether').onclick=e=>{e.preventDefault();openAuthorized('./#together')}
 $('#openPlan').onclick=e=>{e.preventDefault();openAuthorized('./#manage')}
 $('#visit').onclick=e=>{e.preventDefault();openAuthorized('./')}
 await sync(true)
@@ -1163,7 +1164,7 @@ function studioSettings(){
  const chosen=$('#studioReleases')
  const cap=publishedThrough
  if(cap<editions.length){
-  $('#releaseState').textContent='当前开放至 v'+editions[cap-1].version+'。后续版本已暂停，不会到点自动上线。试玩使用独立存档。'
+  $('#releaseState').textContent='当前开放至 v'+editions[cap-1].version+'，已加上「一起做」。你和 Liam 都可以写纸条、勾选完成。后续版本已暂停，兑换和小岛小馆不会自动开放。'
  }
  const timing=item=>item.id>cap?'已暂停':item.releasedOn?item.releasedOn.slice(5).replace('-','/')+'　已上线':item.at.slice(5,10).replace('-','/')+'　'+item.at.slice(11,16)
  chosen.innerHTML=editions.map(item=>`<article class="${released(item.id)?'studio-past':''}"><time>${timing(item)}</time><div><b>v${item.version} · ${esc(item.title)}</b><p>${esc(item.note)}</p></div></article>`).join('')

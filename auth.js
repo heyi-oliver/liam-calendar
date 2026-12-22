@@ -4,12 +4,13 @@
 const el=id=>document.getElementById(id)
 const studio=document.body.classList.contains('studio')
 const editingPlan=!studio && location.hash==='#manage'
+const showTogether=!studio && location.hash==='#together'
 const panel=el('loginPanel'), content=el('ownerContent'), form=el('loginForm')
 const controls=form.querySelector('fieldset')
 const submit=el('loginSubmit'),resetButton=el('resetPassword'),verifyButton=el('verifyEmail')
 const emailField=el('accountEmail'),passField=el('accountPass')
 const home=new URL('./',location.href),studioURL=new URL('studio.html',home)
-if(!studio&&!editingPlan&&location.hash)history.replaceState(null,'',location.pathname+location.search)
+if(!studio&&!editingPlan&&!showTogether&&location.hash)history.replaceState(null,'',location.pathname+location.search)
 if(editingPlan){
  el('entryTitle').textContent='编辑共享日历'
  el('authHint').textContent='请使用创作者账号登录。发布后，Liam 可以看到你的更新。'
@@ -126,7 +127,7 @@ async function enter(){
  if(!session)throw Error('请重新登录。')
  const [app]=await Promise.all([import(appSrc),initialClock])
  started=true
- await app.start({database,channel,owner,editingPlan,openAuthorized})
+ await app.start({database,channel,owner,editingPlan,openAuthorized,showTogether})
  if(!session)return
  passField.value='';emailField.value=''
  panel.hidden=true;content.hidden=false
@@ -186,7 +187,7 @@ form.onsubmit=async e=>{
 // There is no login token in a URL, global callback or browser storage.
 function openAuthorized(route){
  const target=new URL(route,home)
- if(![studioURL.href,home.href,home.href+'#manage'].includes(target.href))return
+ if(![studioURL.href,home.href,home.href+'#manage',home.href+'#together'].includes(target.href))return
  const child=window.open(target.href,'liam-calendar-'+crypto.randomUUID())
  if(child)children.set(child,null)
  else location.assign(target.href)
@@ -194,7 +195,7 @@ function openAuthorized(route){
 window.addEventListener('message',e=>{
  if(!started||!session||e.origin!==location.origin||e.data!=='liam-calendar:connect'||!children.has(e.source)||children.get(e.source)||!e.ports[0])return
  try{
-  if(![studioURL.href,home.href,home.href+'#manage'].includes(e.source.location.href))return
+  if(![studioURL.href,home.href,home.href+'#manage',home.href+'#together'].includes(e.source.location.href))return
  }catch{return}
  const port=e.ports[0]
  children.set(e.source,port)
