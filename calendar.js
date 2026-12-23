@@ -625,7 +625,7 @@ function showGifts(){
  openBox('火花商店',previewShop())
 }
 function previewShop(){
- return `<div class="lc-waitlist">${Ink.i('shop',70)}<h3>小铺正在布置橱窗</h3><p>每天来日历走一走，点亮的火花可以在这里换礼物。第一批是能留在相册里的像素风景卡。</p><span>${sparkIcon} ${owner?'创作者预览':'已攒下 '+(sparkSummary?String(sparkSummary.total):'…')+' 枚火花'}</span><p>开店前只积累火花，不会扣分。</p></div>`
+ return `<div class="lc-waitlist">${Ink.i('shop',70)}<h3>小铺正在布置橱窗</h3><p>暂时没有可兑换的礼物。每天来签到，攒下的火花会一直留在这里。</p><span>${sparkIcon} ${owner?'创作者预览':'已攒下 '+(sparkSummary?String(sparkSummary.total):'…')+' 枚火花'}</span><p>开店前只积累火花，不会扣分。</p></div>`
 }
 function giftView(id){
  const v=gifts.find(v=>v.id===id)
@@ -765,18 +765,18 @@ let observed=liveEdition().id,checked=false,seen=0,offered=0,deferCard=false,tou
 const tourKey='lc.intro.'+(owner?'preview':'liam')+'.v1'
 const pathSeen='channels/'+channel+'/tour'
 function okToInterrupt(){
- return !document.hidden&&!modal.open&&!document.querySelector('.kg-app,#bpDialog[open],#bpComposer[aria-busy=true]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')
+ return !currentGame&&!document.hidden&&!modal.open&&!document.querySelector('.kg-app,#bpDialog[open],#bpComposer[aria-busy=true]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')
 }
 function showUpdates(){
- const listed=editions.filter(e=>e.id<=observed).reverse()
- const invite=released(4)?`<button id="bankNews" type="button">${piggyIcon('together',30)}<span><small>一起写下心愿，做完一起打勾。</small><b>一起做 · 金猪存钱罐</b></span>›</button>`:''
+ const listed=editions.filter(e=>e.id<=observed&&available(e)).reverse()
+ const invite=released(4)?`<button id="bankNews" type="button">${piggyIcon('together',30)}<span><small>写下想做的事，一起拉勾勾。</small><b>一起做 · 金猪存钱罐</b></span>›</button>`:''
  openBox('更新小记','<div class="lc-archive">'+invite+listed.map(e=>`<button type="button" data-edition="${e.id}">${Ink.i(e.icon,30)}<span><small>${(e.releasedOn||e.at).slice(5,10).replace('-',' / ')} · v${e.version}</small><b>${esc(e.title)}</b></span>›</button>`).join('')+'</div>')
  if(invite)$('#bankNews').onclick=()=>{modal.close();openCoast('together')}
  for(const btn of modal.querySelectorAll('[data-edition]'))btn.onclick=()=>showIntro(editions[Number(btn.dataset.edition)-1],true)
 }
 function showIntro(item,manual=false){
  if(!item||!released(item.id)||manager)return
- const missed=manual?[]:editions.filter(e=>e.stamp>seen&&e.id<item.id&&e.id>1)
+ const missed=manual?[]:editions.filter(e=>available(e)&&e.stamp>seen&&e.id<item.id&&e.id>1)
  const more=missed.length?'<details class="lc-recap"><summary>还多了这些 · '+missed.length+' 项</summary>'+missed.map(e=>'<p><b>'+esc(e.title)+'</b> '+esc(e.summary)+'</p>').join('')+'</details>':''
  const scene=item.icon
  const banner=`<div class="lc-tour-scene t${item.id}" aria-hidden="true"><div class="lc-far"></div><i></i><span>${Ink.i(scene,63)}</span><i></i><i></i></div>`
@@ -1974,7 +1974,7 @@ function coastMailCard(){
 const bankVisitKey='lc.together.opened.1.'+(owner?'creator':'guest')
 try{bankVisited=localStorage.getItem(bankVisitKey)==='yes'}catch{}
 function bankIntro(){
- return bankVisited?'':`<button class="lc-tile lc-together-link" data-lc="together">${piggyIcon('together',30)}<span><b>一起做</b><small>写张纸条投进金猪，和 ${owner?'Liam':'Oliver'} 一起打勾。</small></span>›</button>`
+ return bankVisited?'':`<button class="lc-tile lc-together-link" data-lc="together">${piggyIcon('together',30)}<span><b>一起做</b><small>写张纸条投进金猪，和 ${owner?'Liam':'Oliver'} 一起拉勾勾。</small></span>›</button>`
 }
 function coastHandouts(){
  const count=shownCard?.photo?1:0
@@ -1982,7 +1982,7 @@ function coastHandouts(){
  const items=owned+count
  if(island){
   return `<div class="lc-pair"><button data-lc="mail">${Ink.i('mail',30)}<span>${shownCard?'今日来信':'信箱'}<small>${shownCard?'打开明信片':'今天暂无来信'}</small></span></button>
-    <button data-lc="album">${Ink.i('album',30)}<span>${items?items+' 张卡片':'相册'}<small>${items?'翻一翻':'查看收藏'}</small></span></button></div>`
+    <button data-lc="album">${Ink.i('album',30)}<span>${items?items+' 张卡片':'相册'}<small>${items?'翻一翻':'查看收藏'}</small></span></button></div>`+bankIntro()
  }
  const sub=owned?'已收藏 '+owned+' 张卡片':count?'今日照片 · 过零点收起':'查看今日照片与收藏'
  return coastMailCard()+bankIntro()+`<button class="lc-tile" data-lc="album">${Ink.i('album',28)}<span><b>相册</b><small>${sub}</small></span>›</button>`
@@ -2143,7 +2143,7 @@ function updateCoast(){
  if(coast){paintCoast();return}
  coast=document.createElement('div')
  coast.id='lcRoot'
- const pins=coastSteps.slice(1).map(([id,label])=>'<button data-lc="'+id+'">'+label+'</button>').join('')
+ const pins=coastSteps.slice(1).map(([id,label])=>'<button data-lc="'+id+'">'+(id==='gifts'&&!released(5)?'商店':label)+'</button>').join('')
  coast.innerHTML=`<header class="lc-header"><div class="lc-cap"><button class="lc-brand" data-lc="today">${Ink.i('today',32)}<span>Liam <strong>Calendar</strong></span></button>
  <div><button id="lcSparkBtn" data-lc="sparks">${sparkIcon}<b id="lcSparkCount"></b></button><button class="lc-account" data-lc="account" aria-label="账户与设置">${Ink.i(owner?'maker':'person',28)}</button></div></div>
  <nav id="lcNav" aria-label="主要功能"></nav></header>

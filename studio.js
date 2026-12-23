@@ -1162,12 +1162,13 @@ setInterval(()=>{if(!document.hidden&&!$('#sharedDays'))setupSharedDays()},5000)
 
 function studioSettings(){
  const chosen=$('#studioReleases')
- const cap=publishedThrough
- if(cap<editions.length){
-  $('#releaseState').textContent='当前开放至 v'+editions[cap-1].version+'，已加上「一起做」。你和 Liam 都可以写纸条、勾选完成。后续版本已暂停，兑换和小岛小馆不会自动开放。'
- }
- const timing=item=>item.id>cap?'已暂停':item.releasedOn?item.releasedOn.slice(5).replace('-','/')+'　已上线':item.at.slice(5,10).replace('-','/')+'　'+item.at.slice(11,16)
- chosen.innerHTML=editions.map(item=>`<article class="${released(item.id)?'studio-past':''}"><time>${timing(item)}</time><div><b>v${item.version} · ${esc(item.title)}</b><p>${esc(item.note)}</p></div></article>`).join('')
+ const current=liveEdition()
+ $('#releaseState').textContent='当前开放至 v'+current.version+'。'+(released(6)?'小岛和原版海风小馆已上线。':'')+(included(editions[4])?'':'火花商店仅作预告，暂不开放兑换。')+'夜市篇仅限创作室试玩，试玩存档与 Liam 的小馆分开。'
+ const timing=item=>!included(item)?'已暂停':available(item)?(item.releasedOn||item.at).slice(5,10).replace('-','/')+'　已上线':item.at.slice(5,10).replace('-','/')+'　'+item.at.slice(11,16)
+ chosen.innerHTML=editions.map(item=>{
+  const held=item.id===5&&!included(item)
+  return `<article class="${available(item)?'studio-past':''}"><time>${timing(item)}</time><div><b>v${item.version} · ${held?'火花商店':esc(item.title)}</b><p>${held?'只积累火花，暂时没有可以兑换的礼物。':esc(item.note)}</p></div></article>`
+ }).join('')
  $('#playEarly').onclick=enterRestaurant
  $('#playMarket').onclick=enterNightMarket
  async function option(id,key,inverted=false){
@@ -1197,8 +1198,8 @@ function studioSettings(){
   await reload()
  }
  option('enableReply','replyOpen')
- if(cap>=5)option('enableShop','shopClosed',true)
- else $('#enableShopStatus').textContent='未上线'
+ if(released(5))option('enableShop','shopClosed',true)
+ else $('#enableShopStatus').textContent='仅预告'
 }
 studioSettings()
 
