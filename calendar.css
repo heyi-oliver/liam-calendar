@@ -960,7 +960,8 @@ body.lc-island{--ink:#163937;--green:#087658;--paper:#ebf5e4;--muted:#456860;--l
 @media(prefers-reduced-motion:reduce){#lcRoot *,#modal *{transition:none!important;animation:none!important}}
 
 .lc-entry-ready #loginPanel .entryArt{background:#a2daed;border-color:#cfdfec;height:156px}
-.lc-entry-ready #loginPanel .entryArt canvas,.lc-entry-ready.studio #land canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.lc-entry-ready #loginPanel .entryArt img,.lc-entry-ready.studio #land canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.lc-entry-ready #loginPanel .entryArt img{object-fit:cover;object-position:72% center}
 .lc-entry-ready.studio #land{width:100%;height:clamp(130px,20vw,265px);min-width:0;background:#a2daed}
 .lc-entry-ready #loginPanel .primary{background:#0c69d6}
 .lc-entry-ready #loginPanel .mailAction,.lc-entry-ready #loginPanel .entryBrand,.lc-entry-ready #loginPanel .entrySwitch a{color:#145895}

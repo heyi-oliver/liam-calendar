@@ -239,20 +239,17 @@ async function begin(){
 }
 begin()
 
-// Once the pixel coast has opened, carry the landscape to the sign-in page.
-// No account or application data is queried to paint this public header.
-initialClock.then(async()=>{
+// Sign-in already has its own embedded coast frame. Only the large studio
+// banner needs a responsive canvas once the owner has opened the studio.
+if(studio)initialClock.then(async()=>{
  if(!released(4))return
  const {makeCoast}=await import('./artwork.js?v=86fb1f82e4ce')
- document.body.classList.add('lc-entry-ready')
- const drawInto=selector=>{
-  const el=document.querySelector(selector)
-  if(!el)return
-  const canvas=document.createElement('canvas');el.replaceChildren(canvas)
-  const scene=makeCoast(canvas)
-  const paint=()=>scene.draw(1.35)
-  new ResizeObserver(paint).observe(el);paint()
- }
- drawInto('.entryArt')
- if(studio)drawInto('#land')
+ const land=el('land')
+ if(!land)return
+ const canvas=document.createElement('canvas')
+ land.replaceChildren(canvas)
+ const scene=makeCoast(canvas)
+ const paint=()=>scene.draw(1.35)
+ new ResizeObserver(paint).observe(land)
+ paint()
 }).catch(()=>{})

@@ -2048,6 +2048,9 @@ function animateScene(ms){
 }
 function scheduleArt(){
  if(!coast)return
+ // On the first resize after authentication, paint the now-measurable
+ // canvas and anchor the map buttons before the browser presents it.
+ if(!coastLast&&!$('#ownerContent').hidden)drawCoast(performance.now(),true)
  cancelAnimationFrame(coastFrame)
  coastFrame=requestAnimationFrame(ms=>{drawCoast(ms,true);animateScene(ms)})
 }
@@ -3120,7 +3123,10 @@ if(manager){
  window.addEventListener('beforeunload',e=>{if(changedPlan){e.preventDefault();e.returnValue=''}})
 }else{
  render()
- markStatus('正在同步日历…');setTimeout(setupUpdates,0)
+ markStatus('正在同步日历…')
+ // Mount the active route while the private container is still hidden.
+ // Data and mail sync can finish asynchronously after the first paint.
+ setupUpdates()
  setInterval(syncGuest,45000)
  window.addEventListener('online',syncGuest)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){setClock();syncGuest().then(attend)}})
